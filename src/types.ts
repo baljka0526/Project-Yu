@@ -1,0 +1,49 @@
+export type Food = {
+  id: string;
+  name: string;
+  restaurantId: string;
+  restaurant: string;
+  category: string;
+  priceMin: number;
+  priceMax: number;
+  photo: string;
+  quote: string;
+  address: string;
+  city: string;
+  latitude: number | null;
+  longitude: number | null;
+  upvotes?: number;
+  downvotes?: number;
+  commentCount?: number;
+  shareCount?: number;
+  createdAt?: string;
+  demo?: boolean;
+};
+
+export type Profile = {
+  id: string;
+  displayName: string;
+  avatarUrl?: string | null;
+};
+
+export type Review = {
+  id: string;
+  foodId: string;
+  userId: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  label: string;
+  body: string;
+  imageUrl?: string | null;
+  createdAt: string;
+  upvotes: number;
+  downvotes: number;
+  replies?: { id: string; userId: string; displayName: string; body: string; createdAt: string }[];
+};
+
+export type UserLocation = {
+  label: string;
+  latitude?: number;
+  longitude?: number;
+  timestamp?: number;
+};

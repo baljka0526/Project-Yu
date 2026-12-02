@@ -1,0 +1,209 @@
+import type { Food, Review } from "../types";
+import { demoFoods } from "../data/demo";
+import { isSupabaseConfigured, supabase } from "./supabase";
+
+export type FoodTag = { id: string; foodId: string; name: string; emoji: string; votes: number; voted: boolean };
+
+function mapFood(row: any): Food {
+  return {
+    id: row.id,
+    name: row.name,
+    restaurantId: row.restaurant_id,
+    restaurant: row.restaurants?.name ?? "Хоолны газар",
+    category: row.category ?? "Бусад",
+    priceMin: Number(row.price_min ?? 0),
+    priceMax: Number(row.price_max ?? row.price_min ?? 0),
+    photo: row.image_url ?? "",
+    quote: row.quote ?? "",
+    address: row.restaurants?.address ?? "",
+    city: row.restaurants?.city ?? "",
+    latitude: row.restaurants?.latitude == null ? null : Number(row.restaurants.latitude),
+    longitude: row.restaurants?.longitude == null ? null : Number(row.restaurants.longitude),
+    createdAt: row.created_at,
+  };
+}
+
+export async function loadFoods(): Promise<Food[]> {
+  if (!isSupabaseConfigured || !supabase) return demoFoods;
+    const { data, error } = await supabase.from("foods").select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count)").eq("active", true).order("created_at", { ascending: false });
+  if (error || !data?.length) return demoFoods;
+  return data.map((row: any) => ({
+    ...mapFood(row),
+    upvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
+    downvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "down").length ?? 0,
+    commentCount: (row.reviews?.[0]?.count ?? 0) + (row.food_comments?.[0]?.count ?? 0),
+  }));
+}
+
+export async function loadTags(foodId: string, userId?: string): Promise<FoodTag[]> {
+  if (!isSupabaseConfigured || !supabase || foodId.startsWith("sample-")) return [];
+  const { data, error } = await supabase.from("food_tags").select("id, food_id, name, emoji, tag_votes(user_id)").eq("food_id", foodId).order("created_at", { ascending: true });
+  if (error || !data) return [];
+  return data.map((row: any) => ({
+    id: row.id,
+    foodId: row.food_id,
+    name: row.name,
+    emoji: row.emoji ?? "✨",
+    votes: row.tag_votes?.length ?? 0,
+    voted: Boolean(userId && row.tag_votes?.some((vote: any) => vote.user_id === userId)),
+  }));
+}
+
+export async function loadReviews(foodId: string): Promise<Review[]> {
+  if (foodId === "sample-chicken") {
+    const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const body = "Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа.";
+    return [{
+      id: "sample-review-kfc", foodId, userId: "sample-user", displayName: "Шүүмжлэгч #1234", label: "", body,
+      createdAt, upvotes: 150, downvotes: 250,
+      replies: [{ id: "sample-reply-kfc", userId: "sample-user", displayName: "Шүүмжлэгч #1234", body, createdAt }],
+    }];
+  }
+  if (!isSupabaseConfigured || !supabase || foodId.startsWith("sample-")) return [];
+  const { data, error } = await supabase.from("reviews").select("*, profiles(display_name, avatar_url), review_reactions(reaction), review_replies(id,user_id,body,created_at,profiles(display_name))").eq("food_id", foodId).eq("status", "published").order("created_at", { ascending: false });
+  if (error || !data) return [];
+  return data.map((row: any) => ({
+    id: row.id,
+    foodId: row.food_id,
+    userId: row.user_id,
+    displayName: row.profiles?.display_name || "Хэрэглэгч",
+    avatarUrl: row.profiles?.avatar_url,
+    label: row.label ?? "",
+    body: row.body ?? "",
+    imageUrl: row.image_url,
+    createdAt: row.created_at,
+    upvotes: row.review_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
+    downvotes: row.review_reactions?.filter((reaction: any) => reaction.reaction === "down").length ?? 0,
+    replies: (row.review_replies ?? []).map((reply: any) => ({ id: reply.id, userId: reply.user_id, displayName: reply.profiles?.display_name || "Хэрэглэгч", body: reply.body, createdAt: reply.created_at })),
+  }));
+}
+
+export async function castTagVote(tagId: string, userId: string) {
+  if (!supabase) return { error: new Error("Холболт тохируулагдаагүй байна.") };
+  return supabase.from("tag_votes").insert({ tag_id: tagId, user_id: userId });
+}
+
+export async function createFoodTag(foodId: string, name: string, emoji: string, userId: string) {
+  if (!supabase) return { error: new Error("Холболт тохируулагдаагүй байна.") };
+  const { data, error } = await supabase.from("food_tags").insert({ food_id: foodId, name: name.trim(), emoji, created_by: userId }).select("id").single();
+  if (error || !data) return { error };
+  const vote = await castTagVote(data.id, userId);
+  return { error: vote.error };
+}
+
+export async function saveReview(input: { foodId: string; restaurantId: string; userId: string; label: string; body: string; imageUrl?: string | null }) {
+  if (!supabase) return { error: new Error("Холболт тохируулаагүй байна.") };
+  return supabase.from("reviews").upsert({
+    food_id: input.foodId,
+    restaurant_id: input.restaurantId,
+    user_id: input.userId,
+    label: input.label,
+    body: input.body.trim(),
+    image_url: input.imageUrl ?? null,
+  }, { onConflict: "food_id,user_id" });
+}
+
+export async function voteOnReview(reviewId: string, userId: string, reaction: "up" | "down") {
+  if (!supabase) return { error: new Error("Холболт тохируулаагүй байна.") };
+  return supabase.from("review_reactions").upsert({ review_id: reviewId, user_id: userId, reaction }, { onConflict: "review_id,user_id" });
+}
+
+export async function voteOnFood(foodId: string, userId: string, reaction: "up" | "down") {
+  if (!supabase) return { error: new Error("Холболт тохируулагдаагүй байна.") };
+  return supabase.from("food_reactions").upsert({ food_id: foodId, user_id: userId, reaction }, { onConflict: "food_id,user_id" });
+}
+
+export async function uploadReviewImage(file: File, userId: string) {
+  if (!supabase) return { url: null, error: new Error("Холболт тохируулаагүй байна.") };
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
+  const { error } = await supabase.storage.from("review-images").upload(path, file, { upsert: false, contentType: file.type });
+  if (error) return { url: null, error };
+  const { data } = supabase.storage.from("review-images").getPublicUrl(path);
+  return { url: data.publicUrl, path, error: null };
+}
+
+export async function addReviewReply(reviewId: string, userId: string, body: string) {
+  if (!supabase) return { error: new Error("Холболт тохируулаагүй байна.") };
+  return supabase.from("review_replies").insert({ review_id: reviewId, user_id: userId, body: body.trim() });
+}
+
+export async function ensureFoodForReview(input: { name: string; restaurant: string; address: string; imageUrl?: string | null }) {
+  if (!supabase) return { foodId: "", restaurantId: "", error: new Error("Supabase тохируулаагүй байна.") };
+
+  const { data: knownRestaurant, error: restaurantLookupError } = await supabase
+    .from("restaurants").select("id").ilike("name", input.restaurant.trim()).limit(1).maybeSingle();
+  if (restaurantLookupError) return { foodId: "", restaurantId: "", error: restaurantLookupError };
+
+  let restaurantId = knownRestaurant?.id as string | undefined;
+  if (!restaurantId) {
+    const { data, error } = await supabase.from("restaurants").insert({ name: input.restaurant.trim(), address: input.address.trim(), city: "" }).select("id").single();
+    if (error || !data) return { foodId: "", restaurantId: "", error };
+    restaurantId = data.id;
+  }
+
+  const { data: knownFood, error: foodLookupError } = await supabase
+    .from("foods").select("id").eq("restaurant_id", restaurantId).ilike("name", input.name.trim()).limit(1).maybeSingle();
+  if (foodLookupError) return { foodId: "", restaurantId: restaurantId ?? "", error: foodLookupError };
+  if (knownFood?.id) return { foodId: knownFood.id as string, restaurantId: restaurantId ?? "", error: null };
+
+  const { data, error } = await supabase.from("foods").insert({
+    restaurant_id: restaurantId,
+    name: input.name.trim(),
+    category: "Бусад",
+    price_min: 0,
+    price_max: 0,
+    image_url: input.imageUrl ?? "",
+    quote: "",
+  }).select("id").single();
+  return { foodId: (data?.id as string | undefined) ?? "", restaurantId: restaurantId ?? "", error };
+}
+
+
+function commentFoodColumn(foodId: string) {
+  return foodId.startsWith("sample-") ? "sample_key" : "food_id";
+}
+
+const commentFields = "id, parent_key, body, image_url, created_at, profiles!inner(display_name)";
+export async function loadFoodComments(foodId: string) {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from("food_comments").select(commentFields)
+    .eq(commentFoodColumn(foodId), foodId).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapComment);
+}
+
+function mapComment(row: any) {
+  return { id: String(row.id), parent: row.parent_key as string | null, body: String(row.body), image: row.image_url as string | null,
+    name: String(row.profiles?.display_name || "Хэрэглэгч"), createdAt: String(row.created_at) };
+}
+
+export async function postFoodComment(foodId: string, userId: string, body: string, file: File | null, parent: string | null = null) {
+  if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
+  const upload = file ? await uploadReviewImage(file, userId) : null;
+  if (upload?.error) throw upload.error;
+  const { data, error } = await supabase.from("food_comments").insert({
+    [commentFoodColumn(foodId)]: foodId, parent_key: parent, user_id: userId, body: body.trim(), image_url: upload?.url ?? null,
+  }).select(commentFields).single();
+  if (error) {
+    if (upload?.path) await supabase.storage.from("review-images").remove([upload.path]);
+    throw error;
+  }
+  return mapComment(data);
+}
+
+export type CommentVote = { target_key: string; user_id: string; reaction: "up" | "down" };
+
+export async function loadCommentVotes(foodId: string): Promise<CommentVote[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from("comment_votes").select("target_key,user_id,reaction").eq("food_key", foodId);
+  if (error) throw error;
+  return data;
+}
+
+export async function saveCommentVote(foodId: string, vote: CommentVote) {
+  if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
+  const { error } = await supabase.from("comment_votes").upsert({ food_key: foodId, ...vote },
+    { onConflict: "food_key,target_key,user_id" });
+  if (error) throw error;
+}

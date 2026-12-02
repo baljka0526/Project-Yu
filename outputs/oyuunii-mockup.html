@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Улаанбаатарын ойрхон хоол сонгох туршилтын загвар">
+  <title>Орой? — Хоолны сонголт</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--ink:#f4f4f5;--violet:#d6ff00;--violet-dark:#b8dc00;--lime:#d6ff00;--paper:#09090b;--white:#131316;--muted:#a3a3aa;--line:#29292f;--pink:#b8a2ff;--shadow:none;--radius:11px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:"Google Sans",Roboto,Arial,sans-serif;font-size:14px;line-height:1.5}
+    button,input{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ff66a1;outline-offset:3px}
+    ::selection{background:var(--lime);color:var(--ink)}
+    .topline{height:3px;background:var(--lime)}
+    .wrap{width:min(1160px,calc(100% - 48px));margin:auto}
+    header{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 22px/1 "Google Sans",Roboto,Arial,sans-serif;letter-spacing:-.7px}
+    .brand-mark{width:31px;height:31px;background:var(--violet);border-radius:8px;display:grid;place-items:center;color:#101014;transform:none}
+    .brand-mark svg{width:20px;height:20px}
+    .header-right{display:flex;align-items:center;gap:22px}
+    .location{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:12px;font-weight:600;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+    .location svg{width:16px;height:16px;color:var(--violet)}
+    .nav-link{font-size:13px;color:var(--ink);font-weight:700;text-decoration:none}
+    .avatar{height:34px;width:34px;background:var(--violet);border-radius:8px;display:grid;place-items:center;font-weight:700;color:#101014;font-size:12px}
+    main{padding:26px 0 65px}
+    .hero{position:relative;overflow:hidden;border-radius:14px;background:#111114;color:#fff;min-height:310px;padding:38px 44px;display:grid;grid-template-columns:1.14fr .86fr;align-items:center;border:1px solid #27272d}
+    .hero::before{content:none}
+    .hero-copy{max-width:560px}
+    .eyeline{display:none}
+    h1{font:700 clamp(39px,5vw,65px)/.98 "Google Sans",Roboto,Arial,sans-serif;letter-spacing:-2.6px;margin:0 0 14px;max-width:570px}
+    .hero p{margin:0;color:#aaaab2;font-size:14px;max-width:400px}
+    .hero-visual{justify-self:end;position:relative;width:265px;height:220px;display:grid;place-items:center}
+    .plate{width:228px;height:196px;border-radius:12px;background:#17171a;box-shadow:none;display:grid;place-items:center;transform:none;border:1px solid #323238;padding:7px}
+    .plate-inner{width:100%;height:100%;border-radius:7px;overflow:hidden;background:#202024;position:relative}
+    .plate-inner img{width:100%;height:100%;object-fit:cover}
+    .stamp{position:absolute;right:6px;bottom:6px;background:var(--lime);color:#111114;font:700 10px "Google Sans",Roboto,Arial,sans-serif;border-radius:6px;width:auto;height:auto;padding:9px 11px;display:block;text-align:left;line-height:1.15;transform:none;box-shadow:none;letter-spacing:.04em;text-transform:uppercase}
+    .cta-row{display:flex;align-items:center;gap:14px;margin-top:27px}
+    .go-button{background:var(--lime);color:#101014;border:0;border-radius:8px;padding:14px 17px;display:inline-flex;align-items:center;gap:11px;font-weight:700;font-size:14px;box-shadow:none;transition:background .18s,transform .18s}
+    .go-button:hover{transform:translateY(-1px);background:#e4ff45;box-shadow:none}
+    .go-button:active{transform:translateY(1px);box-shadow:none}
+    .go-button svg{width:19px;height:19px}
+    .hint{font-size:10px;color:#92929b;letter-spacing:.04em;text-transform:uppercase}
+    .results-head{display:flex;align-items:end;justify-content:space-between;margin:38px 0 18px}
+    .results-head h2{font:700 22px/1.1 "Google Sans",Roboto,Arial,sans-serif;letter-spacing:-.6px;margin:0}
+    .results-head p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+    .result-count{font-size:12px;font-weight:700;color:#635c6c}
+    .filters{display:flex;align-items:center;gap:9px;overflow:auto;padding:2px 2px 9px;margin-bottom:14px;scrollbar-width:thin}
+    .filter-label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:800;margin-right:3px;white-space:nowrap}
+    .chip{border:1px solid #34343a;color:#bbb9c1;background:transparent;padding:8px 12px;border-radius:7px;white-space:nowrap;font-size:11px;font-weight:600;transition:.15s}
+    .chip:hover{border-color:var(--violet);color:var(--violet)}
+    .chip.active{background:var(--violet);border-color:var(--violet);color:#111114}
+    .sort-row{display:flex;justify-content:space-between;align-items:center;margin:6px 0 17px}
+    .shown-location{display:flex;align-items:center;gap:7px;font-size:12px;color:#5c5566;font-weight:600}
+    .shown-location svg{color:var(--violet);width:15px;height:15px}
+    .sort-select{border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:800;padding:7px 3px}
+    .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+    .food-card{background:var(--white);border:1px solid #29292f;border-radius:var(--radius);overflow:hidden;transition:border-color .2s,transform .2s;cursor:pointer}
+    .food-card:hover{transform:translateY(-2px);border-color:#626269;box-shadow:none}
+    .food-image{height:166px;position:relative;background:#202024;overflow:hidden}
+    .food-image img{width:100%;height:100%;object-fit:cover;transition:transform .35s;filter:saturate(.8)}
+    .food-card:hover .food-image img{transform:scale(1.025)}
+    .food-type{position:absolute;top:10px;left:10px;padding:6px 9px;border-radius:5px;background:#111114;color:#fff;font-size:9px;font-weight:700;letter-spacing:.03em}
+    .heart{position:absolute;right:10px;top:9px;width:31px;height:31px;border:1px solid #ffffff33;border-radius:7px;background:#101014cc;display:grid;place-items:center;color:#fff}
+    .heart svg{width:17px;height:17px}
+    .heart.saved{background:var(--pink);color:#671d40}
+    .card-body{padding:15px 16px 16px}
+    .food-title-row{display:flex;justify-content:space-between;align-items:start;gap:8px}
+    .food-title{font:700 17px/1.15 "Google Sans",Roboto,Arial,sans-serif;letter-spacing:-.25px;margin:0}
+    .food-price{font-size:13px;font-weight:800;white-space:nowrap}
+    .restaurant{font-size:11px;color:#a3a3aa;margin:5px 0 13px}
+    .meta{display:flex;align-items:center;gap:12px;border-top:1px solid #29292f;padding-top:12px;color:#d0cfd4;font-size:10px;font-weight:600}
+    .meta-item{display:inline-flex;align-items:center;gap:5px}
+    .meta-item svg{width:14px;height:14px;color:var(--violet)}
+    .stars{color:#cb7210!important;fill:#f4ad43}
+    .review-count{color:#8a8491;font-weight:500}
+    .card-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:13px}
+    .open-state{display:inline-flex;align-items:center;gap:6px;color:#287449;font-size:10px;font-weight:800}
+    .open-state::before{content:"";width:7px;height:7px;border-radius:50%;background:#49be7c}
+    .more{display:inline-flex;align-items:center;gap:4px;color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}
+    .more svg{width:14px;height:14px}
+    .empty{display:none;padding:48px;text-align:center;color:var(--muted);grid-column:1/-1;background:white;border-radius:18px;border:1px dashed #cec8d9}
+    .community{margin-top:28px;border-radius:10px;background:transparent;padding:18px 2px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid var(--line)}
+    .community-copy{display:flex;align-items:center;gap:15px}
+    .community-icon{width:38px;height:38px;border-radius:8px;background:var(--violet);display:grid;place-items:center;color:#111114;flex:none}
+    .community-icon svg{width:21px;height:21px}
+    .community h3{font:600 14px "Google Sans",Roboto,Arial,sans-serif;margin:0 0 3px}
+    .community p{font-size:11px;color:#a3a3aa;margin:0}
+    .outline-button{border:1px solid #3b3b42;background:transparent;color:var(--ink);border-radius:7px;padding:10px 13px;font-size:10px;font-weight:700;white-space:nowrap}
+    .outline-button:hover{border-color:var(--violet);color:var(--violet)}
+    .demo-note{margin:14px auto 0;text-align:left;color:#75757d;font-size:9px}
+    footer{border-top:1px solid var(--line);padding:18px 0;color:#77777f;font-size:10px}
+    .footer-inner{display:flex;justify-content:space-between;gap:16px}
+    .modal-backdrop{display:none;position:fixed;inset:0;z-index:5;background:rgba(26,16,39,.58);align-items:center;justify-content:center;padding:20px}
+    .modal-backdrop.open{display:flex}
+    .modal{background:#131316;width:min(520px,100%);border:1px solid #33333a;border-radius:12px;overflow:hidden;max-height:min(90vh,780px);overflow-y:auto;box-shadow:none}
+    .modal-image{height:220px;position:relative}
+    .modal-image img{width:100%;height:100%;object-fit:cover}
+    .modal-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:7px;border:1px solid #ffffff55;background:#111114;color:#fff;font-size:22px}
+    .modal-content{padding:22px 24px 24px}
+    .modal-content h2{font:700 25px/1 "Google Sans",Roboto,Arial,sans-serif;letter-spacing:-.8px;margin:0}
+    .modal-restaurant{margin:7px 0 18px;color:var(--muted);font-size:13px}
+    .detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 0;border-block:1px solid var(--line)}
+    .detail-label{font-size:10px;color:#857e8c;text-transform:uppercase;letter-spacing:.08em;font-weight:800}
+    .detail-value{font-size:12px;font-weight:600;margin-top:3px}
+    .rate-title{font:600 14px "Google Sans",Roboto,Arial,sans-serif;margin:19px 0 7px}
+    .stars-input{display:flex;gap:3px}
+    .star-button{border:0;background:none;padding:3px;color:#cfc9d5;font-size:26px;line-height:1}
+    .star-button.selected{color:#eca639}
+    .review-input{width:100%;resize:vertical;min-height:75px;margin:11px 0;border:1px solid #3a3a41;border-radius:7px;padding:11px;background:#0e0e11;color:var(--ink);font-size:12px}
+    .submit-review{background:var(--violet);color:#101014;border:0;border-radius:7px;padding:11px 14px;font-size:11px;font-weight:700}
+    .demo-toast{position:fixed;z-index:9;bottom:24px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--lime);color:#111114;border-radius:7px;padding:11px 15px;font-size:11px;font-weight:700;transition:.22s}
+    .demo-toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:850px){.hero{padding:32px;grid-template-columns:1.2fr .8fr}.hero-visual{width:220px}.plate{width:190px;height:190px}.plate-inner{width:148px;height:148px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:620px){.wrap{width:min(100% - 28px,520px)}header{height:66px}.header-right{gap:10px}.nav-link{display:none}.location{padding:9px 11px;font-size:11px}.avatar{height:34px;width:34px}.brand{font-size:22px}.brand-mark{width:31px;height:31px}main{padding-top:18px}.hero{padding:26px 22px 25px;grid-template-columns:1fr;min-height:0;border-radius:22px}.hero-copy{position:relative;z-index:1}.hero h1{font-size:40px;max-width:390px}.hero p{font-size:13px;max-width:340px}.hero-visual{position:absolute;right:-41px;top:51px;width:164px;height:164px;opacity:.28}.plate{width:155px;height:155px;border-width:5px}.plate-inner{width:122px;height:122px}.stamp{width:62px;height:62px;font-size:9px;right:8px;bottom:0}.cta-row{margin-top:22px;align-items:flex-start;flex-direction:column;gap:9px}.go-button{padding:14px 17px;font-size:13px}.hint{font-size:10px}.results-head{margin:28px 0 14px;align-items:center}.results-head h2{font-size:23px}.result-count{font-size:10px}.filter-label{display:none}.filters{gap:7px;margin-right:-14px;padding-right:14px}.chip{padding:8px 12px;font-size:11px}.sort-row{margin-top:0}.shown-location{font-size:10px}.sort-select{font-size:10px}.cards{grid-template-columns:1fr;gap:12px}.food-card{display:grid;grid-template-columns:37% 1fr;min-height:144px}.food-image{height:100%;min-height:144px}.food-type{left:8px;top:8px;padding:5px 7px;font-size:8px}.heart{right:7px;top:7px;width:28px;height:28px}.heart svg{width:14px}.card-body{padding:12px 12px 10px;min-width:0}.food-title{font-size:16px}.food-price{font-size:11px}.restaurant{font-size:10px;margin:4px 0 9px}.meta{gap:8px;font-size:9px;padding-top:9px;flex-wrap:wrap}.meta-item svg{width:12px;height:12px}.review-count{display:none}.card-bottom{margin-top:9px}.open-state,.more{font-size:9px}.community{padding:16px;margin-top:20px;align-items:flex-start}.community-copy{gap:10px}.community-icon{width:38px;height:38px;border-radius:12px}.community h3{font-size:14px}.community p{font-size:10px}.outline-button{padding:9px;font-size:9px}.footer-inner{flex-direction:column;gap:5px}.modal-image{height:180px}.modal-content{padding:18px}.modal-content h2{font-size:24px}}
+    .nav-link{color:#c7c7ce}
+    .location svg,.shown-location svg{color:var(--lime)}
+    .sort-select option{background:#131316;color:#f4f4f5}
+    .result-count{color:#9999a1}
+    .heart.saved{background:var(--lime);color:#101014}
+    .meta-item svg{color:var(--lime)}
+    .stars{color:#d6ff00!important;fill:#d6ff00}
+    .open-state{color:#d6ff00}
+    .open-state::before{background:#d6ff00}
+    .modal-backdrop{background:rgba(0,0,0,.78)}
+    .modal-restaurant{color:#a3a3aa}
+    .detail-label{color:#898991}
+    .demo-note{color:#74747c}
+    button:focus-visible,a:focus-visible,input:focus-visible,.sort-select:focus-visible{outline-color:var(--lime)}
+    @media(max-width:850px){.hero{padding:32px;grid-template-columns:1.2fr .8fr}.hero-visual{width:220px}.plate{width:200px;height:176px}.plate-inner{width:100%;height:100%}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:620px){.wrap{width:min(100% - 28px,520px)}header{height:62px}.header-right{gap:8px}.nav-link{display:none}.location{padding:8px 9px;font-size:10px}.avatar{height:31px;width:31px}.brand{font-size:20px}.brand-mark{width:29px;height:29px}main{padding-top:16px}.hero{padding:24px 18px 22px;grid-template-columns:1fr;min-height:0;border-radius:11px}.hero-copy{position:relative;z-index:1}.hero h1{font-size:39px;max-width:390px;letter-spacing:-1.7px}.hero p{font-size:12px;max-width:300px}.hero-visual{position:absolute;right:-41px;top:50px;width:154px;height:154px;opacity:.23}.plate{width:145px;height:130px;border-width:1px;padding:4px}.plate-inner{width:100%;height:100%}.stamp{font-size:8px;right:8px;bottom:0;padding:7px}.cta-row{margin-top:21px;align-items:flex-start;flex-direction:column;gap:9px}.go-button{padding:13px 14px;font-size:12px}.hint{font-size:9px}.results-head{margin:25px 0 13px;align-items:center}.results-head h2{font-size:19px}.result-count{font-size:10px}.filter-label{display:none}.filters{gap:6px;margin-right:-14px;padding-right:14px}.chip{padding:7px 10px;font-size:10px;border-radius:6px}.sort-row{margin-top:0}.shown-location{font-size:9px}.sort-select{font-size:9px}.cards{grid-template-columns:1fr;gap:9px}.food-card{display:grid;grid-template-columns:37% 1fr;min-height:132px}.food-image{height:100%;min-height:132px}.food-type{left:7px;top:7px;padding:5px 6px;font-size:8px}.heart{right:6px;top:6px;width:26px;height:26px}.heart svg{width:13px}.card-body{padding:10px 10px 9px;min-width:0}.food-title{font-size:15px}.food-price{font-size:10px}.restaurant{font-size:9px;margin:4px 0 8px}.meta{gap:7px;font-size:8px;padding-top:8px;flex-wrap:wrap}.meta-item svg{width:11px;height:11px}.review-count{display:none}.card-bottom{margin-top:8px}.open-state,.more{font-size:8px}.community{padding:14px 1px;margin-top:18px;align-items:flex-start}.community-copy{gap:9px}.community-icon{width:32px;height:32px;border-radius:7px}.community h3{font-size:12px}.community p{font-size:9px}.outline-button{padding:8px;font-size:8px}.footer-inner{flex-direction:column;gap:5px}.modal-image{height:160px}.modal-content{padding:16px}.modal-content h2{font-size:22px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <div class="topline"></div>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#top" aria-label="Орой? нүүр хуудас">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11M16 3v18M16 3c3 2 4 5 4 8h-4"/></svg></span>
+        Орой?
+      </a>
+      <div class="header-right">
+        <button class="location" id="locationButton" aria-label="Байршил сонгох"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Сүхбаатарын талбай орчим <span aria-hidden="true">⌄</span></button>
+        <a class="nav-link" href="#community">Үнэлгээ өгөх</a>
+        <div class="avatar" aria-label="Түр зочин хэрэглэгч">З</div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">ӨНӨӨ ОРОЙ.<br><span style="color:var(--lime)">ЮУ ИДЭХ ВЭ?</span></h1>
+          <p>Ойр хавийн өндөр үнэлгээтэй хоолнууд. Нэг товч, шууд сонголт.</p>
+          <div class="cta-row">
+            <button class="go-button" id="pickButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>Юу ч хамаагүй идье</button>
+            <span class="hint">Байршил / Сүхбаатарын талбай / 2 км</span>
+          </div>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="plate"><div class="plate-inner"><img src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=85" alt=""></div></div>
+          <div class="stamp">NEARBY<br>01 / UB</div>
+        </div>
+      </section>
+
+      <section aria-labelledby="results-title">
+        <div class="results-head">
+          <div><h2 id="results-title">ӨНӨӨ ОРОЙН САНАЛ</h2><p>Ойр хавийн community үнэлгээ</p></div>
+          <span class="result-count" id="resultCount">6 санал</span>
+        </div>
+        <div class="filters" role="group" aria-label="Хоолны төрлөөр шүүх">
+          <span class="filter-label">Шүүх</span>
+          <button class="chip active" data-filter="all" aria-pressed="true">Бүгд</button>
+          <button class="chip" data-filter="mongolian" aria-pressed="false">Монгол</button>
+          <button class="chip" data-filter="korean" aria-pressed="false">Солонгос</button>
+          <button class="chip" data-filter="japanese" aria-pressed="false">Япон</button>
+          <button class="chip" data-filter="pizza" aria-pressed="false">Пицца</button>
+          <button class="chip" data-filter="vegetarian" aria-pressed="false">Махгүй</button>
+        </div>
+        <div class="sort-row">
+          <div class="shown-location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Таны байршлаас 2 км дотор</div>
+          <label><span class="sr-only">Эрэмбэлэх</span><select class="sort-select" id="sortSelect"><option value="recommended">Санал болгосон</option><option value="distance">Ойрхон</option><option value="rating">Өндөр үнэлгээтэй</option></select></label>
+        </div>
+        <div class="cards" id="cards">
+          <article class="food-card" data-type="mongolian" data-distance="0.4" data-rating="4.8" data-name="Бууз">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=800&q=85" alt="Уурын буузтай таваг"><span class="food-type">Монгол</span><button class="heart" aria-label="Буузыг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Жигнэсэн бууз</h3><span class="food-price">₮18,000</span></div><p class="restaurant">Хангайн бууз · Монгол хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.8 <span class="review-count">(46)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>400 м</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <article class="food-card" data-type="korean" data-distance="0.8" data-rating="4.6" data-name="Бибимбап">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1590301157890-4810ed352733?auto=format&fit=crop&w=800&q=85" alt="Ногоо, өндөгтэй солонгос будаа"><span class="food-type">Солонгос</span><button class="heart" aria-label="Бибимбапыг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Бибимбап</h3><span class="food-price">₮24,000</span></div><p class="restaurant">Сөүл гудамж · Солонгос хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.6 <span class="review-count">(31)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>800 м</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <article class="food-card" data-type="japanese" data-distance="1.2" data-rating="4.7" data-name="Терияки сет">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=800&q=85" alt="Суши болон япон хоолны таваг"><span class="food-type">Япон</span><button class="heart" aria-label="Терияки сетийг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Терияки сет</h3><span class="food-price">₮29,000</span></div><p class="restaurant">Нори суши · Япон хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.7 <span class="review-count">(19)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>1.2 км</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <article class="food-card" data-type="pizza" data-distance="1.1" data-rating="4.5" data-name="Маргарита">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=800&q=85" alt="Шинэхэн зууханд болгосон пицца"><span class="food-type">Пицца</span><button class="heart" aria-label="Маргарита пиццаг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Маргарита</h3><span class="food-price">₮27,000</span></div><p class="restaurant">Зуух пицца · Итали хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.5 <span class="review-count">(52)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>1.1 км</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <article class="food-card" data-type="mongolian" data-distance="1.6" data-rating="4.3" data-name="Гуляштай хуурга">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=85" alt="Халуун хоолтой таваг"><span class="food-type">Монгол</span><button class="heart" aria-label="Гуляштай хуургыг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Гуляштай хуурга</h3><span class="food-price">₮19,500</span></div><p class="restaurant">Тогоочийн булан · Монгол хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.3 <span class="review-count">(12)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>1.6 км</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <article class="food-card" data-type="vegetarian" data-distance="1.8" data-rating="4.9" data-name="Ногоон карри">
+            <div class="food-image"><img loading="lazy" src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=85&sat=-20" alt="Ногоотой карри"><span class="food-type">Махгүй</span><button class="heart" aria-label="Ногоон карриг хадгалах"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></button></div>
+            <div class="card-body"><div class="food-title-row"><h3 class="food-title">Ногоон карри</h3><span class="food-price">₮23,000</span></div><p class="restaurant">Амтны өрөө · Тай хоол</p><div class="meta"><span class="meta-item"><svg class="stars" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.2 6.8 1-4.9 4.8L18 21l-6-3.3L6 21l1.1-7-4.9-4.8 6.8-1L12 2Z"/></svg>4.9 <span class="review-count">(8)</span></span><span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>1.8 км</span></div><div class="card-bottom"><span class="open-state">Нээлттэй</span><a class="more" href="#details">Дэлгэрэнгүй <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></div></div>
+          </article>
+          <div class="empty" id="emptyState">Энэ төрлийн жишээ санал одоогоор алга. Өөр шүүлтүүр сонгоод үзээрэй.</div>
+        </div>
+      </section>
+
+      <section class="community" id="community" aria-label="Community үнэлгээ">
+        <div class="community-copy"><div class="community-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6"/></svg></div><div><h3>Амсаж үзсэн үү? Бусдад туслаарай.</h3><p>Нэг үнэлгээ дараагийн хүний оройн хоолыг шийдэж магадгүй.</p></div></div>
+        <button class="outline-button" id="rateButton">Хоол үнэлэх</button>
+      </section>
+      <p class="demo-note">Туршилтын загвар · Нэр, үнэ, зай, үнэлгээ нь жишээ өгөгдөл.</p>
+    </main>
+    <footer><div class="footer-inner"><span>© Орой? · Туршилтын загвар</span><span>Мэдээлэл зөрүүтэй байвал мэдэгдээрэй</span></div></footer>
+  </div>
+
+  <div class="modal-backdrop" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal" id="details">
+      <div class="modal-image"><img id="modalImg" src="" alt=""><button class="modal-close" id="closeModal" aria-label="Хаах">×</button></div>
+      <div class="modal-content">
+        <h2 id="modalTitle">Хоол</h2><p class="modal-restaurant" id="modalRestaurant">Ресторан</p>
+        <div class="detail-grid"><div><div class="detail-label">Хоолны үнэлгээ</div><div class="detail-value" id="modalRating">4.8 · 46 үнэлгээ</div></div><div><div class="detail-label">Рестораны үнэлгээ</div><div class="detail-value">4.5 · жишээ</div></div><div><div class="detail-label">Үнэ</div><div class="detail-value" id="modalPrice">₮18,000</div></div><div><div class="detail-label">Байршил</div><div class="detail-value" id="modalDistance">400 м · төв орчим</div></div></div>
+        <div class="rate-title">Энэ хоолыг үнэлэх</div>
+        <div class="stars-input" role="group" aria-label="1-ээс 5 хүртэл үнэлэх"><button class="star-button" data-star="1" aria-label="1 од">★</button><button class="star-button" data-star="2" aria-label="2 од">★</button><button class="star-button" data-star="3" aria-label="3 од">★</button><button class="star-button" data-star="4" aria-label="4 од">★</button><button class="star-button" data-star="5" aria-label="5 од">★</button></div>
+        <textarea class="review-input" id="reviewText" placeholder="Юу нь таалагдсан бэ? (жишээ)" aria-label="Сэтгэгдэл"></textarea>
+        <button class="submit-review" id="submitReview">Үнэлгээ илгээх</button>
+        <p style="font-size:10px;color:#89838f;margin:11px 0 0">Энэ mock-up-д үнэлгээ хадгалагдахгүй. Бодит хувилбарт хэрэглэгчийн нэвтрэлт болон хяналтын урсгал нэмнэ.</p>
+      </div>
+    </div>
+  </div>
+  <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const cardsBox=document.getElementById('cards');
+    const allCards=[...document.querySelectorAll('.food-card')];
+    const toast=document.getElementById('toast');
+    let toastTimer, currentFilter='all', ratingChoice=0;
+    function showToast(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),2400)}
+    function applyFilter(){let visible=0;allCards.forEach(card=>{const show=currentFilter==='all'||card.dataset.type===currentFilter;card.hidden=!show;if(show)visible++});document.getElementById('resultCount').textContent=`${visible} санал`;document.getElementById('emptyState').style.display=visible?'none':'block'}
+    document.querySelectorAll('.chip').forEach(chip=>chip.addEventListener('click',()=>{document.querySelectorAll('.chip').forEach(item=>{item.classList.remove('active');item.setAttribute('aria-pressed','false')});chip.classList.add('active');chip.setAttribute('aria-pressed','true');currentFilter=chip.dataset.filter;applyFilter()}));
+    function rankCards(mode){const visible=allCards.filter(c=>!c.hidden);const reviewCount=card=>Number(card.querySelector('.review-count').textContent.replace(/\D/g,''));visible.sort((a,b)=>{if(mode==='distance')return +a.dataset.distance-+b.dataset.distance;if(mode==='rating')return +b.dataset.rating-+a.dataset.rating;const score=card=>Number(card.dataset.rating)*100+Math.min(reviewCount(card),50)*.15-Number(card.dataset.distance)*8;return score(b)-score(a)});visible.forEach(card=>cardsBox.insertBefore(card,document.getElementById('emptyState')));return visible}
+    document.getElementById('sortSelect').addEventListener('change',e=>rankCards(e.target.value));
+    document.getElementById('pickButton').addEventListener('click',()=>{const visible=rankCards('recommended');if(!visible.length)return;const pick=visible[0];pick.scrollIntoView({behavior:'smooth',block:'center'});pick.animate([{outline:'0 solid rgba(216,255,89,0)'},{outline:'5px solid rgba(216,255,89,.85)'},{outline:'0 solid rgba(216,255,89,0)'}],{duration:950,easing:'ease-out'});showToast(`Ойрын өндөр үнэлгээтэй санал: ${pick.dataset.name} · ${pick.dataset.rating} од · ${pick.querySelector('.meta-item:last-of-type').textContent.trim()}`)});
+    rankCards('recommended');
+    document.querySelectorAll('.heart').forEach(button=>button.addEventListener('click',e=>{e.stopPropagation();button.classList.toggle('saved');showToast(button.classList.contains('saved')?'Хадгалсан хоолнд нэмлээ':'Хадгалснаас хаслаа')}));
+    const modal=document.getElementById('modal');
+    function openModal(card){const image=card.querySelector('.food-image img');document.getElementById('modalImg').src=image.src;document.getElementById('modalImg').alt=image.alt;document.getElementById('modalTitle').textContent=card.dataset.name;document.getElementById('modalRestaurant').textContent=card.querySelector('.restaurant').textContent;document.getElementById('modalRating').textContent=card.dataset.rating+' · '+card.querySelector('.review-count').textContent.replace(/[()]/g,'')+' үнэлгээ';document.getElementById('modalPrice').textContent=card.querySelector('.food-price').textContent;document.getElementById('modalDistance').textContent=card.querySelector('.meta-item:last-of-type').textContent.trim()+' · төв орчим';modal.classList.add('open');document.getElementById('closeModal').focus();document.body.style.overflow='hidden'}
+    allCards.forEach(card=>card.addEventListener('click',e=>{if(e.target.closest('.heart')||e.target.closest('a'))return;openModal(card)}));
+    document.querySelectorAll('.more').forEach(link=>link.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openModal(link.closest('.food-card'))}));
+    function closeModal(){modal.classList.remove('open');document.body.style.overflow=''}
+    document.getElementById('closeModal').addEventListener('click',closeModal);modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))closeModal()});
+    document.querySelectorAll('.star-button').forEach(btn=>btn.addEventListener('click',()=>{ratingChoice=+btn.dataset.star;document.querySelectorAll('.star-button').forEach(star=>star.classList.toggle('selected',+star.dataset.star<=ratingChoice))}));
+    document.getElementById('submitReview').addEventListener('click',()=>{if(!ratingChoice){showToast('Эхлээд одоор үнэлнэ үү');return}showToast('Баярлалаа! Энэ загварт үнэлгээ хадгалагдахгүй.');ratingChoice=0;document.querySelectorAll('.star-button').forEach(star=>star.classList.remove('selected'));document.getElementById('reviewText').value=''});
+    document.getElementById('rateButton').addEventListener('click',()=>openModal(allCards[0]));
+    document.getElementById('locationButton').addEventListener('click',()=>showToast('Байршлын сонголт нь жишээ төлөвт байна'));
+  </script>
+</body>
+</html>
