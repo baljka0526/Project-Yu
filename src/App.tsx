@@ -8,8 +8,8 @@ import locationIcon from "./assets/location.svg";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
-import type { CommentVote, FoodTag } from "./lib/repository";
+import { searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
 
@@ -104,9 +104,11 @@ export default function App() {
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
   const [saving, setSaving] = useState(false);
-  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; address: string; body: string; imageName?: string } | null>(() => {
+  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; restaurantId?: string; address: string; body: string; imageName?: string } | null>(() => {
     try { return JSON.parse(sessionStorage.getItem("oroi:review-draft") ?? "null"); } catch { return null; }
   });
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
+  const addressField = useRef<HTMLInputElement>(null);
   const [reviewBody, setReviewBody] = useState(() => reviewDraft?.body ?? "");
 
   const activeFood = foods.find((food) => food.id === route.foodId) ?? demoFoods.find((food) => food.id === route.foodId) ?? null;
@@ -328,11 +330,18 @@ export default function App() {
       foodId: activeFood?.id,
       foodName: String(values.get("food_name") ?? "").trim(),
       restaurant: String(values.get("restaurant") ?? "").trim(),
+      restaurantId: String(values.get("restaurant_id") ?? "") || undefined,
       address: String(values.get("address") ?? "").trim(),
-      body: String(values.get("body") ?? "").slice(0, 500),
+      body: String(values.get("body") ?? "").trim(),
       imageName: selectedImage?.name ?? "",
     };
-    if (draft.foodName.length < 2 || draft.restaurant.length < 2) { setToast("Хоол болон газрын нэрийг оруулна уу."); return; }
+    if (saving) return;
+    const errors = validateReviewFields(values, selectedImage);
+    setReviewErrors(errors);
+    if (Object.keys(errors).length) {
+      form.querySelector<HTMLElement>(`[name="${Object.keys(errors)[0]}"]`)?.focus();
+      return;
+    }
     if (!user) {
       sessionStorage.setItem("oroi:review-draft", JSON.stringify(draft));
       setReviewDraft(draft);
@@ -347,8 +356,9 @@ export default function App() {
       if (uploaded.error) { setSaving(false); setToast(`Зураг оруулсангүй: ${uploaded.error.message}`); return; }
       imageUrl = uploaded.url;
     }
-    const existingFood = draft.foodId ? foods.find((food) => food.id === draft.foodId) : undefined;
-    const created = existingFood && !existingFood.demo ? { foodId: existingFood.id, restaurantId: existingFood.restaurantId, error: null } : await ensureFoodForReview({ name: draft.foodName, restaurant: draft.restaurant, address: draft.address, imageUrl });
+    const existingFood = draft.foodId ? foods.find((food) => food.id === draft.foodId && food.name === draft.foodName
+      && food.restaurant === draft.restaurant && (!draft.restaurantId || food.restaurantId === draft.restaurantId)) : undefined;
+    const created = existingFood && !existingFood.demo ? { foodId: existingFood.id, restaurantId: existingFood.restaurantId, error: null } : await ensureFoodForReview({ name: draft.foodName, restaurant: draft.restaurant, restaurantId: draft.restaurantId, address: draft.address, imageUrl });
     if (created.error) { setSaving(false); setToast(`Хоол хадгалсангүй: ${created.error.message}`); return; }
     const { error } = await saveReview({ foodId: created.foodId, restaurantId: created.restaurantId, userId: user.id, label: "", body: draft.body, imageUrl });
     setSaving(false);
@@ -597,12 +607,29 @@ export default function App() {
 
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
-        <form className="review-form" onSubmit={submitReviewForm} key={activeFood?.id ?? "new"}>
-          <Field label="Хоолны нэр"><input name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
-          <Field label="Хоолны газрын нэр"><input name="restaurant" defaultValue={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""} placeholder="Санахгүй байвал яахынбээ" required /></Field>
-          <Field label="Байршил"><input name="address" defaultValue={reviewDraft?.address ?? activeFood?.address ?? ""} placeholder="Ойролцоо хаяг нь байсан ч яахав" /></Field>
+        <form className="review-form" noValidate onSubmit={submitReviewForm} key={activeFood?.id ?? "new"}
+          onInput={(event) => { const name = (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ? event.target.name : ""); if (name) setReviewErrors(current => ({ ...current, [name]: "" })); }}
+          onBlur={(event) => {
+            const name = (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ? event.target.name : "");
+            if (!name || name === "restaurant_id") return;
+            const error = validateReviewFields(new FormData(event.currentTarget), selectedImage)[name] ?? "";
+            setReviewErrors(current => ({ ...current, [name]: error }));
+          }}>
+          <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
+          <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
+            initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
+            onSelect={(restaurant) => { if (addressField.current) addressField.current.value = restaurant.address || restaurant.city || ""; setReviewErrors(current => ({ ...current, restaurant: "", address: "" })); }} />
+          <Field label="Байршил" errorId="address-error" error={reviewErrors.address}><input ref={addressField} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" name="address" defaultValue={reviewDraft?.address ?? activeFood?.address ?? ""} placeholder="Ойролцоо хаяг нь байсан ч яахав" /></Field>
           <div className="field-block"><span>Танд таалагдсан уу?</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
-          <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setSelectedImage(event.target.files?.[0] ?? null)} /><span><Icon name="image" />{selectedImage ? selectedImage.name : "Зураг оруулах"}</span></label></div></div>
+          <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea aria-label="Сэтгэгдэл" aria-invalid={Boolean(reviewErrors.body)} aria-describedby="body-error" name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              const error = validateReviewImage(file);
+              setReviewErrors(current => ({ ...current, image: error, body: "" }));
+              setSelectedImage(error ? null : file);
+              if (error) event.target.value = "";
+            }} /><span><Icon name="image" />{selectedImage ? selectedImage.name : "Зураг оруулах"}</span></label></div></div>
+          {reviewErrors.body && <p className="field-error" id="body-error" role="alert">{reviewErrors.body}</p>}
+          {reviewErrors.image && <p className="field-error" role="alert">{reviewErrors.image}</p>}
           {reviewDraft?.imageName && !selectedImage && <p className="helper-copy">Google нэвтрэхэд зураг дагалдаж ирэхгүй тул “{reviewDraft.imageName}”-ээ дахин сонгоно уу.</p>}
           <span className="character-count">{reviewBody.length} / 500</span>
           <button className="primary-button full-button" type="submit" disabled={saving}>{saving ? "Нийтэлж байна…" : "Шүүмж нийтлэх"}</button>
@@ -616,6 +643,81 @@ export default function App() {
       {toast && <div role="status" className="toast"><Icon name="check" /> {toast}</div>}
     </div>
   );
+}
+
+function validateReviewImage(file: File | null) {
+  if (!file) return "";
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return "JPG, PNG эсвэл WebP зураг сонгоно уу.";
+  return file.size > 5 * 1024 * 1024 ? "Зураг 5 MB-аас бага хэмжээтэй байх ёстой." : "";
+}
+function validateReviewFields(values: FormData, file: File | null): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const [field, label] of [["food_name", "Хоолны нэр"], ["restaurant", "Хоолны газрын нэр"]]) {
+    const text = String(values.get(field) ?? "").trim();
+    if (text.length < 2 || text.length > 120) errors[field] = `${label} 2–120 тэмдэгттэй байх ёстой.`;
+  }
+  if (String(values.get("address") ?? "").trim().length > 240) errors.address = "Хаяг 240 тэмдэгтээс хэтрэхгүй байна.";
+  const body = String(values.get("body") ?? "").trim();
+  if (!body && !file) errors.body = "Сэтгэгдэл бичих эсвэл зураг нэмнэ үү.";
+  else if (body && (body.length < 10 || body.length > 500)) errors.body = "Сэтгэгдэл 10–500 тэмдэгттэй байх ёстой.";
+  const imageError = validateReviewImage(file);
+  if (imageError) errors.image = imageError;
+  return errors;
+}
+
+function RestaurantSearch({ initialName, initialId, error, onSelect }: {
+  initialName: string; initialId?: string; error?: string; onSelect: (restaurant: RestaurantSuggestion) => void;
+}) {
+  const [value, setValue] = useState(initialName);
+  const [selectedId, setSelectedId] = useState(initialId ?? "");
+  const [matches, setMatches] = useState<RestaurantSuggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
+  useEffect(() => {
+    let cancelled = false;
+    setMatches([]); setHighlighted(-1); setFailed(false);
+    if (!value.trim() || selectedId || !open) { setLoading(false); return; }
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      searchRestaurants(value).then(data => { if (!cancelled) setMatches(data); })
+        .catch(() => { if (!cancelled) setFailed(true); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [value, selectedId, open]);
+  const choose = (restaurant: RestaurantSuggestion) => {
+    setValue(restaurant.name); setSelectedId(restaurant.id); setOpen(false); onSelect(restaurant);
+  };
+  const expanded = open && Boolean(value.trim()) && !selectedId;
+  return <div className="field-block restaurant-search">
+    <label htmlFor="restaurant-name">Хоолны газрын нэр</label>
+    <input id="restaurant-name" name="restaurant" role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+      aria-controls="restaurant-options" aria-activedescendant={highlighted >= 0 ? `restaurant-option-${highlighted}` : undefined}
+      aria-invalid={Boolean(error)} aria-describedby="restaurant-error" autoComplete="off" required minLength={2} maxLength={120}
+      value={value} placeholder="Хоолны газрын нэрээр хайх" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+      onChange={event => { setValue(event.target.value); setSelectedId(""); setOpen(true); setHighlighted(-1); }}
+      onKeyDown={event => {
+        if (event.key === "Escape") { setOpen(false); return; }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault(); setOpen(true);
+          setHighlighted(index => matches.length ? (index + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length : -1);
+        }
+        if (event.key === "Enter" && expanded && highlighted >= 0 && matches[highlighted]) { event.preventDefault(); choose(matches[highlighted]); }
+      }} />
+    <input type="hidden" name="restaurant_id" value={selectedId} />
+    {expanded && <div className="restaurant-suggestions">
+      <ul role="listbox" id="restaurant-options" aria-label="Хоолны газрууд">
+        {matches.map((restaurant, index) => <li key={restaurant.id} id={`restaurant-option-${index}`} role="option" aria-selected={highlighted === index}
+          onPointerDown={event => event.preventDefault()} onClick={() => choose(restaurant)}>
+          <strong>{restaurant.name}</strong>{(restaurant.address || restaurant.city) && <span>{[restaurant.address, restaurant.city].filter(Boolean).join(", ")}</span>}
+        </li>)}
+      </ul>
+      <p role="status">{loading ? "Хайж байна…" : failed ? "Хайлт амжилтгүй. Дахин бичиж оролдоно уу." : !matches.length ? "Тохирох газар олдсонгүй. Шинэ газрын нэрийг бичиж болно." : `${matches.length} газар олдлоо.`}</p>
+    </div>}
+    {error && <span className="field-error" id="restaurant-error" role="alert">{error}</span>}
+  </div>;
 }
 
 function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: (path: string) => void; onSignOut: () => Promise<void> }) {
@@ -790,7 +892,7 @@ function NewTagButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field-block"><span>{label}</span>{children}</label>; }
+function Field({ label, children, error, errorId }: { label: string; children: ReactNode; error?: string; errorId?: string }) { return <label className="field-block"><span>{label}</span>{children}{error && <span className="field-error" id={errorId} role="alert">{error}</span>}</label>; }
 
 function FoodComments({ foodId, userId, onLogin, onCount, children }: {
   children: (thread: ThreadActions) => ReactNode;

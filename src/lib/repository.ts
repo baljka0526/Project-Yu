@@ -133,11 +133,24 @@ export async function addReviewReply(reviewId: string, userId: string, body: str
   return supabase.from("review_replies").insert({ review_id: reviewId, user_id: userId, body: body.trim() });
 }
 
-export async function ensureFoodForReview(input: { name: string; restaurant: string; address: string; imageUrl?: string | null }) {
+export type RestaurantSuggestion = { id: string; name: string; address: string; city: string };
+const literalLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+export async function searchRestaurants(prefix: string): Promise<RestaurantSuggestion[]> {
+  if (!prefix.trim()) return [];
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const { data, error } = await supabase.from("restaurants").select("id,name,address,city")
+    .ilike("name", `${literalLike(prefix.trim())}%`).order("name").limit(8);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function ensureFoodForReview(input: { name: string; restaurant: string; address: string; restaurantId?: string; imageUrl?: string | null }) {
   if (!supabase) return { foodId: "", restaurantId: "", error: new Error("Supabase тохируулаагүй байна.") };
 
-  const { data: knownRestaurant, error: restaurantLookupError } = await supabase
-    .from("restaurants").select("id").ilike("name", input.restaurant.trim()).limit(1).maybeSingle();
+  const lookup = supabase.from("restaurants").select("id");
+  const { data: knownRestaurant, error: restaurantLookupError } = await (input.restaurantId
+    ? lookup.eq("id", input.restaurantId)
+    : lookup.ilike("name", literalLike(input.restaurant.trim()))).limit(1).maybeSingle();
   if (restaurantLookupError) return { foodId: "", restaurantId: "", error: restaurantLookupError };
 
   let restaurantId = knownRestaurant?.id as string | undefined;
@@ -148,7 +161,7 @@ export async function ensureFoodForReview(input: { name: string; restaurant: str
   }
 
   const { data: knownFood, error: foodLookupError } = await supabase
-    .from("foods").select("id").eq("restaurant_id", restaurantId).ilike("name", input.name.trim()).limit(1).maybeSingle();
+    .from("foods").select("id").eq("restaurant_id", restaurantId).ilike("name", literalLike(input.name.trim())).limit(1).maybeSingle();
   if (foodLookupError) return { foodId: "", restaurantId: restaurantId ?? "", error: foodLookupError };
   if (knownFood?.id) return { foodId: knownFood.id as string, restaurantId: restaurantId ?? "", error: null };
 

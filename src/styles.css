@@ -659,3 +659,16 @@ a { color: inherit; }
 .original-review-person strong { color: var(--ink); font-weight: 600; }
 .original-review blockquote { margin: 16px 0 0; font-size: clamp(18px, 2.5vw, 24px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 540px) { .original-review { padding: 20px 16px; } .original-review-person { font-size: 13px; gap: 6px; } }
+
+.field-error, .field-block > .field-error { display: block; margin: 6px 0 0; color: #b83c29; font-size: 13px; font-weight: 400; line-height: 1.4; }
+.review-form [aria-invalid="true"] { outline: 1px solid #b83c29; outline-offset: -1px; }
+.restaurant-search { position: relative; }
+.restaurant-search > label { display: block; margin-bottom: 8px; font-weight: 600; }
+.restaurant-search > input:not([type="hidden"]) { width: 100%; }
+.restaurant-suggestions { position: absolute; z-index: 15; top: 100%; left: 0; right: 0; background: var(--white); border: 1px solid var(--line); box-shadow: 0 8px 20px #1b273212; }
+.restaurant-suggestions ul { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow-y: auto; }
+.restaurant-suggestions li { display: grid; gap: 4px; padding: 12px 14px; cursor: pointer; }
+.restaurant-suggestions li:hover, .restaurant-suggestions li[aria-selected="true"] { background: #ddebf9; }
+.restaurant-suggestions strong { font-size: 14px; font-weight: 500; }
+.restaurant-suggestions span, .restaurant-suggestions p { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.restaurant-suggestions p { margin: 0; padding: 10px 14px; }
