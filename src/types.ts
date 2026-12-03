@@ -19,6 +19,7 @@ export type Food = {
   tagVoterCount?: number;
   createdAt?: string;
   demo?: boolean;
+  originalReview?: Pick<Review, "body" | "displayName" | "avatarUrl" | "createdAt">;
 };
 
 export type Profile = {

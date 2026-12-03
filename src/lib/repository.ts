@@ -40,11 +40,22 @@ export async function recordFoodShare(foodId: string, eventId: string, channel: 
 
 export async function loadFoods(): Promise<Food[]> {
   if (!isSupabaseConfigured || !supabase) return demoFoods;
-    const { data, error } = await supabase.from("foods").select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count)").eq("active", true).order("created_at", { ascending: false });
+  const { data, error } = await supabase.from("foods")
+    .select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count), original_reviews:reviews(body, created_at, profiles(display_name, avatar_url))")
+    .eq("active", true).eq("original_reviews.status", "published")
+    .order("created_at", { ascending: true, referencedTable: "original_reviews" })
+    .limit(1, { referencedTable: "original_reviews" })
+    .order("created_at", { ascending: false });
   if (error || !data) return demoFoods;
   const stats = await loadFoodSocialStats(data.map(row => row.id)).catch(() => ({} as Record<string, FoodSocialStats>));
   return data.map((row: any) => ({
     ...mapFood(row),
+    originalReview: row.original_reviews?.[0] ? {
+      body: row.original_reviews[0].body ?? "",
+      displayName: row.original_reviews[0].profiles?.display_name || "Хэрэглэгч",
+      avatarUrl: row.original_reviews[0].profiles?.avatar_url,
+      createdAt: row.original_reviews[0].created_at,
+    } : undefined,
     shareCount: stats[row.id]?.shareCount,
     tagVoterCount: stats[row.id]?.voterCount,
     upvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,

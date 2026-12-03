@@ -653,12 +653,15 @@ a { color: inherit; }
   .site-header:has(.login-cta) .header-actions { margin-left: auto; }
 }
 
-.original-review { padding: 24px; background: var(--white); }
-.original-review-person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
-.original-review-person > img, .original-review-person > .review-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; object-fit: cover; }
+.original-review { container-type: inline-size; display: flex; flex-direction: column; justify-content: space-between; gap: 64px; aspect-ratio: 1; padding: 24px; background: var(--white); }
+.food-card .original-review { background: #f4f4f4; }
+.original-review-person { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.original-review-person > img, .original-review-person > .review-avatar { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; object-fit: cover; }
+.original-review-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.original-review-byline time { font-size: 12px; }
 .original-review-person strong { color: var(--ink); font-weight: 600; }
-.original-review blockquote { margin: 16px 0 0; font-size: clamp(18px, 2.5vw, 24px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 540px) { .original-review { padding: 20px 16px; } .original-review-person { font-size: 13px; gap: 6px; } }
+.original-review blockquote { margin: 0; font-size: clamp(26px, 9.3cqw, 48px); font-weight: 500; line-height: 1.2; letter-spacing: -.02em; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 540px) { .original-review { padding: 24px; } .original-review-person { font-size: 14px; } }
 
 .field-error, .field-block > .field-error { display: block; margin: 6px 0 0; color: #b83c29; font-size: 13px; font-weight: 400; line-height: 1.4; }
 .review-form [aria-invalid="true"] { outline: 1px solid #b83c29; outline-offset: -1px; }

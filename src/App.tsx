@@ -598,13 +598,7 @@ export default function App() {
           </div>
           <span className="detail-photo-dots" aria-hidden="true"><i /><i /><i /><i /></span>
         </div>}
-        {!detailPhoto && firstReview && <section className="detail-media original-review" aria-label="Анхны шүүмж">
-          <div className="original-review-person">
-            {firstReview.avatarUrl ? <img src={firstReview.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{firstReview.displayName.slice(0, 1)}</span>}
-            <strong>{firstReview.displayName}</strong><span aria-hidden="true">·</span><time dateTime={firstReview.createdAt}>{relativeDate(firstReview.createdAt)}</time>
-          </div>
-          <blockquote>“{firstReview.body}”</blockquote>
-        </section>}
+        {!detailPhoto && (firstReview || activeFood.originalReview) && <div className="detail-media"><OriginalReview review={(firstReview || activeFood.originalReview)!} /></div>}
         <div className="detail-info">
           <section className="detail-ratings">
             <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title={voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? `${voterTotal.count.toLocaleString("mn-MN")} давхардалгүй хэрэглэгч` : "Шошгод санал өгсөн давхардалгүй хэрэглэгч"} aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? formatCompactCount(voterTotal.count) : "—"}</span></div>
@@ -886,11 +880,22 @@ function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null
   </main>;
 }
 
+function OriginalReview({ review }: { review: NonNullable<Food["originalReview"]> }) {
+  return <section className="original-review" aria-label="Анхны шүүмж">
+    <div className="original-review-person">
+      {review.avatarUrl ? <img src={review.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{review.displayName.slice(0, 1)}</span>}
+      <div className="original-review-byline"><strong>{review.displayName}</strong><span aria-hidden="true">·</span><time dateTime={review.createdAt}>{relativeDate(review.createdAt)}</time></div>
+    </div>
+    {review.body.trim() && <blockquote>“{review.body}”</blockquote>}
+  </section>;
+}
+
 function FoodCard({ food, location, onOpen, onReaction, onShare }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
     {food.photo?.trim() && <><button className="food-image" onClick={onOpen} aria-label={`${food.name} дэлгэрэнгүй`}><img src={food.photo} alt={food.name} loading="lazy" /><span className="image-overlay" /><span className="food-quote-overlay">“{food.quote}”</span></button>
     <span className="food-image-dots" aria-hidden="true"><i /><i /><i /><i /></span></>}
+    {!food.photo?.trim() && food.originalReview && <OriginalReview review={food.originalReview} />}
     <div className="food-card-copy">
       <div className="food-card-meta">
         <FoodIcon name="location" />

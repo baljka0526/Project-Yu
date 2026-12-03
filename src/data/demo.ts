@@ -4,6 +4,11 @@ import type { Food } from "../types";
 export const demoFoods: Food[] = [
   {
     id: "sample-chicken",
+    originalReview: {
+      body: "Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа.",
+      displayName: "Шүүмжлэгч #1234",
+      createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    },
     name: "Өег багц",
     restaurantId: "sample-kfc",
     restaurant: "KFC",
