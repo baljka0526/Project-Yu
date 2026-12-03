@@ -66,9 +66,14 @@ function useNavigation() {
   return { route, navigate };
 }
 
+function previewFoodImages(foods: Food[]): Food[] {
+  return import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "no-image"
+    ? foods.map(food => ({ ...food, photo: "" })) : foods;
+}
+
 export default function App() {
   const { route, navigate } = useNavigation();
-  const [foods, setFoods] = useState<Food[]>(demoFoods);
+  const [foods, setFoods] = useState<Food[]>(() => previewFoodImages(demoFoods));
   const [user, setUser] = useState<User | null>(null);
   const [previewSignedIn, setPreviewSignedIn] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "signed-in");
   const profileUser = user ?? (previewSignedIn ? { id: "local-preview", user_metadata: { nickname: "Шүүмжлэгч #12345" } } : null);
@@ -105,9 +110,11 @@ export default function App() {
   const [reviewBody, setReviewBody] = useState(() => reviewDraft?.body ?? "");
 
   const activeFood = foods.find((food) => food.id === route.foodId) ?? demoFoods.find((food) => food.id === route.foodId) ?? null;
+  const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
+    .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
 
   useEffect(() => {
-    loadFoods().then(setFoods);
+    loadFoods().then(foods => setFoods(previewFoodImages(foods)));
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setUser(data.session?.user as User | null));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user as User | null));
@@ -535,14 +542,21 @@ export default function App() {
 
       {route.screen === "detail" && activeFood && <main className="page-wrap detail-page">
         <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1></section>
-        <div className="detail-media">
+        {activeFood.photo?.trim() && <div className="detail-media">
           <div className="detail-photo">
             <img src={activeFood.photo} alt={activeFood.name} />
             <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div>
             <span className="photo-caption">“{activeFood.quote}”</span>
           </div>
           <span className="detail-photo-dots" aria-hidden="true"><i /><i /><i /><i /></span>
-        </div>
+        </div>}
+        {!activeFood.photo?.trim() && firstReview && <section className="detail-media original-review" aria-label="Анхны шүүмж">
+          <div className="original-review-person">
+            {firstReview.avatarUrl ? <img src={firstReview.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{firstReview.displayName.slice(0, 1)}</span>}
+            <strong>{firstReview.displayName}</strong><span aria-hidden="true">·</span><time dateTime={firstReview.createdAt}>{relativeDate(firstReview.createdAt)}</time>
+          </div>
+          <blockquote>“{firstReview.body}”</blockquote>
+        </section>}
         <div className="detail-info">
           <section className="detail-ratings">
             <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span><Icon name="user" /> 1,200</span></div>
@@ -716,8 +730,8 @@ function MyReviews({ user, onNavigate, onLogin }: { user: User | null; onNavigat
 function FoodCard({ food, location, onOpen, onReaction }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
-    <button className="food-image" onClick={onOpen} aria-label={`${food.name} дэлгэрэнгүй`}><img src={food.photo} alt={food.name} loading="lazy" /><span className="image-overlay" /><span className="food-quote-overlay">“{food.quote}”</span></button>
-    <span className="food-image-dots" aria-hidden="true"><i /><i /><i /><i /></span>
+    {food.photo?.trim() && <><button className="food-image" onClick={onOpen} aria-label={`${food.name} дэлгэрэнгүй`}><img src={food.photo} alt={food.name} loading="lazy" /><span className="image-overlay" /><span className="food-quote-overlay">“{food.quote}”</span></button>
+    <span className="food-image-dots" aria-hidden="true"><i /><i /><i /><i /></span></>}
     <div className="food-card-copy">
       <div className="food-card-meta">
         <FoodIcon name="location" />

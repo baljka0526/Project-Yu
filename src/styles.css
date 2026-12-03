@@ -652,3 +652,10 @@ a { color: inherit; }
   .site-header:has(.login-cta) { flex-wrap: wrap; }
   .site-header:has(.login-cta) .header-actions { margin-left: auto; }
 }
+
+.original-review { padding: 24px; background: var(--white); }
+.original-review-person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.original-review-person > img, .original-review-person > .review-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; object-fit: cover; }
+.original-review-person strong { color: var(--ink); font-weight: 600; }
+.original-review blockquote { margin: 16px 0 0; font-size: clamp(18px, 2.5vw, 24px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 540px) { .original-review { padding: 20px 16px; } .original-review-person { font-size: 13px; gap: 6px; } }
