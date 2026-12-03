@@ -620,7 +620,7 @@ a { color: inherit; }
 .hero-topbar .new-review-button { position: static; transform: none; grid-column: 2; }
 .hero-topbar .profile-menu { grid-column: 3; justify-self: end; }
 @media (min-width: 768px) { .hero-topbar { top: 24px; inset-inline: max(var(--gutter), calc((100% - var(--page-width)) / 2 + var(--gutter))); } }
-@media (max-width: 374px) { .hero-topbar { grid-template-columns: 1fr auto; } .hero-topbar .new-review-button { grid-column: 1; justify-self: center; padding-inline: 10px; } .hero-topbar .profile-menu { grid-column: 2; } .header-actions { gap: 8px; } .header-pick { padding-inline: 10px; } }
+@media (max-width: 374px) { .hero-topbar { grid-template-columns: 1fr auto; } .hero-topbar .new-review-button { grid-column: 1; justify-self: start; padding-inline: 10px; } .hero-topbar .profile-menu { grid-column: 2; } .header-actions { gap: 8px; } .header-pick { padding-inline: 10px; } }
 
 .header-brand-actions { display: flex; align-items: center; gap: 16px; }
 .site-header { gap: 12px; }
@@ -647,7 +647,7 @@ a { color: inherit; }
 .hero-topbar > .login-cta { grid-column: 3; justify-self: end; }
 @media (max-width: 600px) {
   .hero-topbar:has(> .login-cta) { grid-template-columns: minmax(0, 1fr) auto; }
-  .hero-topbar:has(> .login-cta) .new-review-button { grid-column: 1; justify-self: center; padding-inline: 10px; font-size: 14px; }
+  .hero-topbar:has(> .login-cta) .new-review-button { grid-column: 1; justify-self: start; padding-inline: 10px; font-size: 14px; }
   .hero-topbar > .login-cta { grid-column: 2; }
   .site-header:has(.login-cta) { flex-wrap: wrap; }
   .site-header:has(.login-cta) .header-actions { margin-left: auto; }
@@ -683,3 +683,9 @@ a { color: inherit; }
 .legal-footer p { margin: 0 0 12px; }
 .legal-footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .legal-footer a { text-underline-offset: 3px; }
+
+@media (max-width: 767px) {
+  .hero-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .hero-topbar .new-review-button { grid-column: 1; justify-self: start; }
+  .hero-topbar .profile-menu, .hero-topbar > .login-cta { grid-column: 2; }
+}

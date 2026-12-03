@@ -194,7 +194,7 @@ export default function App() {
     const destination = returnPath ?? `${window.location.pathname}${window.location.search}`;
     sessionStorage.setItem("oroi:return-path", destination);
     const redirectTo = `${window.location.origin}${destination}`;
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo, queryParams: { prompt: "select_account" } } });
     if (error) setToast(`Нэвтрэлт эхэлсэнгүй: ${error.message}`);
   };
 
