@@ -5,11 +5,12 @@ import voteDownIcon from "./assets/vote-down.svg";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
+import { ShareDialog } from "./ShareDialog";
 import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import { loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
@@ -95,6 +96,8 @@ export default function App() {
   const [toast, setToast] = useState("");
   const tagVoteInFlight = useRef(false);
   const [tagVoting, setTagVoting] = useState(false);
+  const [shareFood, setShareFood] = useState<Food | null>(null);
+  const [voterTotal, setVoterTotal] = useState<{ foodId: string; count: number | null } | null>(null);
   const [detailTags, setDetailTags] = useState<FoodTag[]>([]);
   const [commentTotals, setCommentTotals] = useState<Record<string, number>>({});
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -130,10 +133,22 @@ export default function App() {
     const foodId = activeFood?.id;
     if (!foodId) { setDetailTags([]); setReviews([]); return; }
     Promise.all([loadTags(foodId, user?.id), loadReviews(foodId)]).then(([tags, nextReviews]) => {
-      setDetailTags(tags.length ? tags : (foodId.startsWith("sample-") ? ratingLabels.map((name, index) => ({ id: `sample-tag-${index}`, foodId, name, emoji: ["🍗", "😍", "😬"][index], votes: [15, 150, 149][index], voted: false })) : []));
+      setDetailTags(tags.length ? tags : (foodId.startsWith("sample-") ? ratingLabels.map((name, index) => ({ id: `sample-tag-${index}`, foodId, name, emoji: ["🍗", "😍", "😬"][index], votes: 0, voted: false })) : []));
       setReviews(nextReviews);
     });
   }, [activeFood?.id, user?.id]);
+
+  useEffect(() => {
+    const foodId = activeFood?.id;
+    if (!foodId) { setVoterTotal(null); return; }
+    if (foodId.startsWith("sample-")) { setVoterTotal({ foodId, count: 0 }); return; }
+    let cancelled = false;
+    setVoterTotal({ foodId, count: null });
+    loadFoodSocialStats([foodId]).then(stats => {
+      if (!cancelled) setVoterTotal({ foodId, count: stats[foodId]?.voterCount ?? null });
+    }).catch(() => { if (!cancelled) setVoterTotal({ foodId, count: null }); });
+    return () => { cancelled = true; };
+  }, [activeFood?.id, detailTags]);
 
   useEffect(() => {
     if (route.screen === "review") setReviewBody(reviewDraft?.body ?? "");
@@ -489,7 +504,7 @@ export default function App() {
           : "₮20,000-аас доош үнэтэй хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна."}</p>}
         {visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
-            {visibleFoods.map((food) => <FoodCard key={food.id} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} />)}
+            {visibleFoods.map((food) => <FoodCard key={food.id} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} />)}
           </div>
         ) : (
           <p className="discovery-notice" role="status">{discoveryTab === "nearby"
@@ -573,7 +588,7 @@ export default function App() {
         </section>}
         <div className="detail-info">
           <section className="detail-ratings">
-            <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span><Icon name="user" /> 1,200</span></div>
+            <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title="Шошгод санал өгсөн давхардалгүй хэрэглэгч" aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? new Intl.NumberFormat("mn-MN").format(voterTotal.count) : "—"}</span></div>
             <div className="tag-list">
               <NewTagButton onClick={() => setShowTagForm(true)} />
               {detailTags.map((tag) => (
@@ -594,7 +609,7 @@ export default function App() {
             </div>
           </section>
           <section className="detail-location"><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></section>
-          <div className="food-card-reactions detail-reactions"><button onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 150}</button><button onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 250}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {(commentTotals[activeFood.id] ?? 0) + reviews.length}</button><span className="reaction-spacer" /><button onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/food/${encodeURIComponent(activeFood.id)}`)}><FoodIcon name="share" /> {activeFood.shareCount ?? 250}</button></div>
+          <div className="food-card-reactions detail-reactions"><button onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 150}</button><button onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 250}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {(commentTotals[activeFood.id] ?? 0) + reviews.length}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
             <FoodComments key={activeFood.id} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)} onCount={(count) => setCommentTotals((prev) => prev[activeFood.id] === count ? prev : { ...prev, [activeFood.id]: count })}>
@@ -655,6 +670,7 @@ export default function App() {
         <nav aria-label="Үйлчилгээний мэдээлэл"><a href="/privacy" onClick={event => { event.preventDefault(); navigate("/privacy"); }}>Нууцлалын бодлого</a><a href="/terms" onClick={event => { event.preventDefault(); navigate("/terms"); }}>Үйлчилгээний нөхцөл</a></nav>
       </footer>
 
+      {shareFood && <ShareDialog food={shareFood} onClose={() => setShareFood(null)} onCount={count => setFoods(current => current.map(food => food.id === shareFood.id ? { ...food, shareCount: Math.max(food.shareCount ?? 0, count) } : food))} />}
       {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><label>Шошгийн нэр<input maxLength={32} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Жишээ нь: Дахиад идмээр" required /></label><div className="emoji-picker"><span>Тохирох эможи</span><p>Тохирох эможик сонгож шошгоо нэмээрэй</p><div>{["😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
       {showAuthHelp && <Modal title="Google нэвтрэлт" onClose={() => setShowAuthHelp(false)}><p className="modal-description">Google нэвтрэлтийг идэвхжүүлэхийн тулд Supabase URL болон Publishable key тохируулж, Google provider-ийг холбоно. Тохиргооны заавар README-д бий.</p><button className="primary-button full-button" onClick={() => setShowAuthHelp(false)}>Ойлголоо</button></Modal>}
       {reviewSuccess && activeFood && <div className="modal-backdrop success-backdrop"><section className="success-modal" role="dialog" aria-modal="true"><div className="success-icon"><Icon name="check" /></div><h2>Шүүмж амжилттай нийтлэгдлээ</h2><p>Таны шүүмж бусдад амттай сонголт хийхэд тусална. Баярлалаа!</p><div className="success-summary"><strong>{activeFood.name} · {activeFood.restaurant}</strong><span>{activeFood.address} · {activeFood.city}</span></div><button className="primary-button full-button" onClick={() => { setReviewSuccess(false); document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" }); }}>Шүүмж харах</button><button className="secondary-button full-button" onClick={() => setReviewSuccess(false)}>Хаах</button></section></div>}
@@ -851,7 +867,7 @@ function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null
   </main>;
 }
 
-function FoodCard({ food, location, onOpen, onReaction }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void }) {
+function FoodCard({ food, location, onOpen, onReaction, onShare }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
     {food.photo?.trim() && <><button className="food-image" onClick={onOpen} aria-label={`${food.name} дэлгэрэнгүй`}><img src={food.photo} alt={food.name} loading="lazy" /><span className="image-overlay" /><span className="food-quote-overlay">“{food.quote}”</span></button>
@@ -864,7 +880,7 @@ function FoodCard({ food, location, onOpen, onReaction }: { food: Food; location
           <strong>{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</strong>
         </div>
       </div>
-      <div className="food-card-reactions"><button onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/food/${encodeURIComponent(food.id)}`)} aria-label="Хуваалцах"><FoodIcon name="share" /> {food.shareCount ?? 0}</button></div>
+      <div className="food-card-reactions"><button onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>
     </div>
   </article>;
 }

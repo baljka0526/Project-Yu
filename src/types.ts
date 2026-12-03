@@ -16,6 +16,7 @@ export type Food = {
   downvotes?: number;
   commentCount?: number;
   shareCount?: number;
+  tagVoterCount?: number;
   createdAt?: string;
   demo?: boolean;
 };

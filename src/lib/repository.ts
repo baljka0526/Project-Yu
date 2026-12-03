@@ -23,12 +23,30 @@ function mapFood(row: any): Food {
   };
 }
 
+export type FoodSocialStats = { voterCount: number; shareCount: number };
+export async function loadFoodSocialStats(ids: string[]): Promise<Record<string, FoodSocialStats>> {
+  const realIds = ids.filter(id => !id.startsWith("sample-"));
+  if (!supabase || !realIds.length) return {};
+  const { data, error } = await supabase.rpc("get_food_social_stats", { p_food_ids: realIds });
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((row: any) => [row.food_id, { voterCount: Number(row.voter_count), shareCount: Number(row.share_count) }]));
+}
+export async function recordFoodShare(foodId: string, eventId: string, channel: string): Promise<number | null> {
+  if (!supabase || foodId.startsWith("sample-")) return null;
+  const { data, error } = await supabase.rpc("record_food_share", { p_food_id: foodId, p_event_id: eventId, p_channel: channel });
+  if (error) throw error;
+  return Number(data);
+}
+
 export async function loadFoods(): Promise<Food[]> {
   if (!isSupabaseConfigured || !supabase) return demoFoods;
     const { data, error } = await supabase.from("foods").select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count)").eq("active", true).order("created_at", { ascending: false });
   if (error || !data) return demoFoods;
+  const stats = await loadFoodSocialStats(data.map(row => row.id)).catch(() => ({} as Record<string, FoodSocialStats>));
   return data.map((row: any) => ({
     ...mapFood(row),
+    shareCount: stats[row.id]?.shareCount,
+    tagVoterCount: stats[row.id]?.voterCount,
     upvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
     downvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "down").length ?? 0,
     commentCount: (row.reviews?.[0]?.count ?? 0) + (row.food_comments?.[0]?.count ?? 0),
