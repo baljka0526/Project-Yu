@@ -740,3 +740,9 @@ a { color: inherit; }
 .review-actions button[aria-pressed="true"]:hover { background: #f6cdbf; }
 .food-card-reactions button:disabled,
 .review-actions button:disabled { cursor: wait; }
+
+.vote-icon { color: #1f3347; }
+.food-card-reactions button[aria-pressed="true"] .vote-icon,
+.review-actions button[aria-pressed="true"] .vote-icon { color: var(--coral); }
+.food-card-reactions button[aria-pressed="true"] .vote-icon path,
+.review-actions button[aria-pressed="true"] .vote-icon path { fill: currentColor; }

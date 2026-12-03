@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import voteUpIcon from "./assets/vote-up.svg";
-import voteDownIcon from "./assets/vote-down.svg";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
@@ -1170,14 +1168,18 @@ function FoodComments({ foodId, userId, onLogin, onCount, onVotesChanged, childr
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) { return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal-sheet" role="dialog" aria-modal="true" aria-label={title}><div className="modal-handle" /><div className="modal-title-row"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Хаах">×</button></div>{children}</section></div>; }
 
 const foodIcons = {
-  upvote: voteUpIcon,
-  downvote: voteDownIcon,
   comment: commentIcon,
   share: shareIcon,
   location: locationIcon,
 };
 
-function FoodIcon({ name }: { name: keyof typeof foodIcons }) {
+const votePaths = {
+  upvote: "M7.4359 10.513H4.50934C4.06156 10.513 3.82886 9.97934 4.13355 9.65121L9.62421 3.73819C9.8271 3.5197 10.1729 3.5197 10.3758 3.73819L15.8665 9.65121C16.1711 9.97934 15.9384 10.513 15.4907 10.513H12.5641V14.1023C12.5641 15.5184 11.4161 16.6664 10 16.6664C8.58389 16.6664 7.4359 15.5184 7.4359 14.1023V10.513Z",
+  downvote: "M12.5641 9.48702L15.4907 9.48702C15.9384 9.48702 16.1711 10.0207 15.8664 10.3488L10.3758 16.2618C10.1729 16.4803 9.82709 16.4803 9.62421 16.2618L4.13355 10.3488C3.82886 10.0207 4.06156 9.48701 4.50934 9.48701L7.4359 9.48702L7.4359 5.89768C7.4359 4.48156 8.58388 3.33358 10 3.33358C11.4161 3.33358 12.5641 4.48156 12.5641 5.89768L12.5641 9.48702Z",
+};
+
+function FoodIcon({ name }: { name: keyof typeof foodIcons | keyof typeof votePaths }) {
+  if (name === "upvote" || name === "downvote") return <svg className="food-icon vote-icon" width={20} height={20} viewBox="0 0 20 20" aria-hidden="true"><path d={votePaths[name]} fill="none" stroke="currentColor" strokeWidth={1.25} /></svg>;
   const size = name === "location" ? 28 : 20;
   return <img className="food-icon" src={foodIcons[name]} alt="" width={size} height={size} />;
 }
