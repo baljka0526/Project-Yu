@@ -8,6 +8,7 @@ export type Food = {
   priceMax: number;
   photo: string;
   photos?: string[];
+  featuredReviews?: FeaturedReview[];
   quote: string;
   address: string;
   city: string;
@@ -20,8 +21,12 @@ export type Food = {
   tagVoterCount?: number;
   createdAt?: string;
   demo?: boolean;
-  originalReview?: Pick<Review, "body" | "displayName" | "avatarUrl" | "createdAt">;
+  originalReview?: ReviewExcerpt;
 };
+
+export type ReviewExcerpt = Pick<Review, "body" | "displayName" | "avatarUrl" | "createdAt"> & { id?: string };
+export type FeaturedReview = ReviewExcerpt & { id: string; images: string[]; upvotes: number; downvotes: number };
+export type FoodSlide = { key: string; image?: string; body: string; author?: ReviewExcerpt; original?: boolean };
 
 export type Profile = {
   id: string;

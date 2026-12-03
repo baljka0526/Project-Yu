@@ -1,5 +1,6 @@
+import { isFeaturedReview } from "./food-gallery";
 import { uniqueImages } from "./review-images";
-import type { Food, Review } from "../types";
+import type { FeaturedReview, Food, Review } from "../types";
 import { demoFoods } from "../data/demo";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
@@ -42,16 +43,38 @@ export async function recordFoodShare(foodId: string, eventId: string, channel: 
 export async function loadFoods(): Promise<Food[]> {
   if (!isSupabaseConfigured || !supabase) return demoFoods;
   const { data, error } = await supabase.from("foods")
-    .select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count), original_reviews:reviews(body, image_url, image_urls, created_at, profiles(display_name, avatar_url))")
+    .select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count), original_reviews:reviews(id, body, image_url, image_urls, created_at, profiles(display_name, avatar_url), review_reactions(reaction), review_replies(id, body, created_at, profiles(display_name, avatar_url))), gallery_comments:food_comments(id, body, image_url, created_at, profiles(display_name, avatar_url))")
     .eq("active", true).eq("original_reviews.status", "published")
     .order("created_at", { ascending: true, referencedTable: "original_reviews" })
     .order("created_at", { ascending: false });
   if (error || !data) return demoFoods;
-  const stats = await loadFoodSocialStats(data.map(row => row.id)).catch(() => ({} as Record<string, FoodSocialStats>));
+  const foodIds = data.map(row => row.id);
+  const [stats, commentVotes] = await Promise.all([
+    loadFoodSocialStats(foodIds).catch(() => ({} as Record<string, FoodSocialStats>)),
+    foodIds.length ? supabase.from("comment_votes").select("food_key,target_key,reaction").in("food_key", foodIds) : Promise.resolve({ data: [] }),
+  ]);
+  const voteCounts = new Map<string, number>();
+  for (const vote of commentVotes.data ?? []) {
+    const key = `${vote.food_key}:${vote.target_key}:${vote.reaction}`;
+    voteCounts.set(key, (voteCounts.get(key) ?? 0) + 1);
+  }
+  const excerpt = (row: any, id: string, upvotes: number, downvotes: number): FeaturedReview => ({
+    id, body: row.body ?? "", displayName: row.profiles?.display_name || "Хэрэглэгч",
+    avatarUrl: row.profiles?.avatar_url, createdAt: row.created_at,
+    images: uniqueImages([row.image_url, ...(row.image_urls ?? [])]), upvotes, downvotes,
+  });
   return data.map((row: any) => ({
     ...mapFood(row),
-    photos: uniqueImages([row.image_url, ...(row.original_reviews ?? []).flatMap((review: any) => [review.image_url, ...(review.image_urls ?? [])])]),
+    photos: uniqueImages([row.image_url, row.original_reviews?.[0]?.image_url, ...(row.original_reviews?.[0]?.image_urls ?? [])]),
+    featuredReviews: [
+      ...(row.original_reviews ?? []).flatMap((review: any) => [
+        excerpt(review, `review:${review.id}`, review.review_reactions?.filter((vote: any) => vote.reaction === "up").length ?? 0, review.review_reactions?.filter((vote: any) => vote.reaction === "down").length ?? 0),
+        ...(review.review_replies ?? []).map((reply: any) => excerpt(reply, `reply:${reply.id}`, voteCounts.get(`${row.id}:reply:${reply.id}:up`) ?? 0, voteCounts.get(`${row.id}:reply:${reply.id}:down`) ?? 0)),
+      ]),
+      ...(row.gallery_comments ?? []).map((comment: any) => excerpt(comment, `comment:${comment.id}`, voteCounts.get(`${row.id}:comment:${comment.id}:up`) ?? 0, voteCounts.get(`${row.id}:comment:${comment.id}:down`) ?? 0)),
+    ].filter(isFeaturedReview),
     originalReview: row.original_reviews?.[0] ? {
+      id: `review:${row.original_reviews[0].id}`,
       body: row.original_reviews[0].body ?? "",
       displayName: row.original_reviews[0].profiles?.display_name || "Хэрэглэгч",
       avatarUrl: row.original_reviews[0].profiles?.avatar_url,

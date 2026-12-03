@@ -5,6 +5,7 @@ import voteDownIcon from "./assets/vote-down.svg";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
+import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
 import { formatCompactCount } from "./lib/counts";
 import { ShareDialog } from "./ShareDialog";
@@ -15,7 +16,7 @@ import type { DiscoveryTab } from "./lib/discovery";
 import { loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
-import type { Food, Review, UserLocation } from "./types";
+import type { Food, FoodSlide, Review, UserLocation } from "./types";
 
 type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews" | "privacy" | "terms";
 type Route = { screen: Screen; foodId?: string };
@@ -123,10 +124,9 @@ export default function App() {
   const activeFood = foods.find((food) => food.id === route.foodId) ?? demoFoods.find((food) => food.id === route.foodId) ?? null;
   const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
     .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
-  const firstImageReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id && review.imageUrl?.trim())
-    .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
-  const detailPhoto = activeFood?.photo?.trim() || firstImageReview?.imageUrl?.trim() || "";
-  const detailQuote = activeFood?.quote?.trim() || firstImageReview?.body || firstReview?.body || "";
+  const detailSlides = activeFood ? foodGallerySlides({ ...activeFood,
+    originalReview: activeFood.originalReview ?? (firstReview ? { ...firstReview, id: `review:${firstReview.id}` } : undefined),
+  }) : [];
 
   useEffect(() => {
     loadFoods().then(foods => setFoods(previewFoodImages(foods)));
@@ -417,6 +417,7 @@ export default function App() {
     const { error } = await voteOnReview(review.id, user.id, reaction);
     if (error) { setToast("Санал хадгалсангүй."); return; }
     setReviews(await loadReviews(review.foodId));
+    setFoods(await loadFoods());
   };
 
   useEffect(() => {
@@ -428,7 +429,7 @@ export default function App() {
       sessionStorage.removeItem("oroi:pending-review-reaction");
       voteOnReview(pending.reviewId, user.id, pending.reaction).then(async ({ error }) => {
         if (error) setToast("Санал хадгалж чадсангүй.");
-        else { setReviews(await loadReviews(pending.foodId)); setToast("Санал бүртгэгдлээ."); }
+        else { setReviews(await loadReviews(pending.foodId)); setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ."); }
       });
     } catch { sessionStorage.removeItem("oroi:pending-review-reaction"); }
   }, [user?.id]);
@@ -592,8 +593,7 @@ export default function App() {
 
       {route.screen === "detail" && activeFood && <main className="page-wrap detail-page">
         <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1></section>
-        {detailPhoto && <div className="detail-media"><FoodGallery key={activeFood.id} photos={uniqueImages([detailPhoto, ...(activeFood.photos ?? []), ...reviews.filter(review => review.foodId === activeFood.id).flatMap(review => [review.imageUrl, ...(review.imageUrls ?? [])])])} name={activeFood.name} quote={detailQuote} detail /></div>}
-        {!detailPhoto && (firstReview || activeFood.originalReview) && <div className="detail-media"><OriginalReview review={(firstReview || activeFood.originalReview)!} /></div>}
+        {detailSlides.length > 0 && <div className="detail-media"><FoodGallery key={activeFood.id} slides={detailSlides} name={activeFood.name} detail /></div>}
         <div className="detail-info">
           <section className="detail-ratings">
             <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title={voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? `${voterTotal.count.toLocaleString("mn-MN")} давхардалгүй хэрэглэгч` : "Шошгод санал өгсөн давхардалгүй хэрэглэгч"} aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? formatCompactCount(voterTotal.count) : "—"}</span></div>
@@ -620,7 +620,7 @@ export default function App() {
           <div className="food-card-reactions detail-reactions"><button onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 150}</button><button onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 250}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {(commentTotals[activeFood.id] ?? 0) + reviews.length}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
-            <FoodComments key={activeFood.id} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)} onCount={(count) => setCommentTotals((prev) => prev[activeFood.id] === count ? prev : { ...prev, [activeFood.id]: count })}>
+            <FoodComments key={activeFood.id} onVotesChanged={() => { void loadFoods().then(setFoods); }} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)} onCount={(count) => setCommentTotals((prev) => prev[activeFood.id] === count ? prev : { ...prev, [activeFood.id]: count })}>
               {(thread) => reviews.length > 0 && <div className="review-list">{reviews.map((review) =>
                 <ReviewCard key={review.id} review={review} thread={thread} onReact={reviewReaction} onReply={() => setReplyFor(replyFor === review.id ? null : review.id)} />
               )}</div>}
@@ -883,31 +883,34 @@ function ReviewImagePreviews({ files, onRemove }: { files: File[]; onRemove: (in
   </div>)}</div>;
 }
 
-function FoodGallery({ photos, name, quote, detail = false, onOpen }: { photos: string[]; name: string; quote: string; detail?: boolean; onOpen?: () => void }) {
-  const [index, setIndex] = useState(0);
+function FoodGallery({ slides, name, detail = false, onOpen }: { slides: FoodSlide[]; name: string; detail?: boolean; onOpen?: () => void }) {
+  const [selectedKey, setSelectedKey] = useState(slides[0]?.key);
   const touchX = useRef<number | null>(null);
-  const current = Math.min(index, photos.length - 1);
-  const change = (step: number) => setIndex((current + step + photos.length) % photos.length);
-  const content = <><img src={photos[current]} alt={`${name} · ${current + 1}/${photos.length}`} loading={detail ? "eager" : "lazy"} />
+  const current = Math.max(0, slides.findIndex(slide => slide.key === selectedKey));
+  const change = (step: number) => setSelectedKey(slides[(current + step + slides.length) % slides.length].key);
+  const slide = slides[current];
+  if (!slide) return null;
+  const content = <><img src={slide.image} alt={`${name} · ${current + 1}/${slides.length}`} loading={detail ? "eager" : "lazy"} />
     {detail ? <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div> : <span className="image-overlay" />}
-    {quote && <span className={detail ? "photo-caption" : "food-quote-overlay"}>“{quote}”</span>}</>;
-  return <div className="food-gallery" role="group" aria-label={`${name} · ${photos.length} зураг`}>
+    {slide.body && <span className={detail ? "photo-caption" : "food-quote-overlay"}>“{slide.body}”</span>}</>;
+  return <div className="food-gallery" role="group" aria-label={`${name} · ${slides.length} слайд`}>
     <div className="gallery-stage" onTouchStart={event => { touchX.current = event.touches[0].clientX; }} onTouchEnd={event => {
-      if (touchX.current !== null && photos.length > 1) {
+      if (touchX.current !== null && slides.length > 1) {
         const delta = event.changedTouches[0].clientX - touchX.current;
         if (Math.abs(delta) > 40) change(delta < 0 ? 1 : -1);
       }
       touchX.current = null;
     }}>
-      {onOpen ? <button className="food-image" type="button" onClick={onOpen} aria-label={`${name} дэлгэрэнгүй`}>{content}</button> : <div className="detail-photo">{content}</div>}
-      {photos.length > 1 && <><button type="button" className="gallery-prev" aria-label="Өмнөх зураг" onClick={() => change(-1)}>‹</button><button type="button" className="gallery-next" aria-label="Дараах зураг" onClick={() => change(1)}>›</button></>}
+      {slide.image ? (onOpen ? <button className="food-image" type="button" onClick={onOpen} aria-label={`${name} дэлгэрэнгүй`}>{content}</button> : <div className="detail-photo">{content}</div>)
+        : slide.author && <OriginalReview review={slide.author} label={slide.original ? "Анхны шүүмж" : "Өндөр саналтай сэтгэгдэл"} />}
+      {slides.length > 1 && slide.image && <><button type="button" className="gallery-prev" aria-label="Өмнөх слайд" onClick={() => change(-1)}>‹</button><button type="button" className="gallery-next" aria-label="Дараах слайд" onClick={() => change(1)}>›</button></>}
     </div>
-    {photos.length > 1 && <div className="gallery-dots" aria-label="Зураг сонгох">{photos.map((url, i) => <button key={url} type="button" aria-label={`${i + 1}-р зураг`} aria-pressed={i === current} onClick={() => setIndex(i)}><span /></button>)}</div>}
+    {slides.length > 1 && <div className="gallery-dots" aria-label="Слайд сонгох">{slides.map((item, i) => <button key={item.key} type="button" aria-label={`${i + 1}-р слайд`} aria-pressed={i === current} onClick={() => setSelectedKey(item.key)}><span /></button>)}</div>}
   </div>;
 }
 
-function OriginalReview({ review }: { review: NonNullable<Food["originalReview"]> }) {
-  return <section className="original-review" aria-label="Анхны шүүмж">
+function OriginalReview({ review, label = "Анхны шүүмж" }: { review: NonNullable<Food["originalReview"]>; label?: string }) {
+  return <section className="original-review" aria-label={label}>
     <div className="original-review-person">
       {review.avatarUrl ? <img src={review.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{review.displayName.slice(0, 1)}</span>}
       <div className="original-review-byline"><strong>{review.displayName}</strong><span aria-hidden="true">·</span><time dateTime={review.createdAt}>{relativeDate(review.createdAt)}</time></div>
@@ -919,8 +922,7 @@ function OriginalReview({ review }: { review: NonNullable<Food["originalReview"]
 function FoodCard({ food, location, onOpen, onReaction, onShare }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
-    {food.photo?.trim() && <FoodGallery photos={uniqueImages([food.photo, ...(food.photos ?? [])])} name={food.name} quote={food.quote} onOpen={onOpen} />}
-    {!food.photo?.trim() && food.originalReview && <OriginalReview review={food.originalReview} />}
+    <FoodGallery slides={foodGallerySlides(food)} name={food.name} onOpen={onOpen} />
     <div className="food-card-copy food-card-footer">
       <div className="food-card-meta">
         <FoodIcon name="location" />
@@ -981,8 +983,8 @@ function NewTagButton({ onClick }: { onClick: () => void }) {
 
 function Field({ label, children, error, errorId }: { label: string; children: ReactNode; error?: string; errorId?: string }) { return <label className="field-block"><span>{label}</span>{children}{error && <span className="field-error" id={errorId} role="alert">{error}</span>}</label>; }
 
-function FoodComments({ foodId, userId, onLogin, onCount, children }: {
-  children: (thread: ThreadActions) => ReactNode;
+function FoodComments({ foodId, userId, onLogin, onCount, onVotesChanged, children }: {
+  children: (thread: ThreadActions) => ReactNode; onVotesChanged: () => void;
   foodId: string; userId?: string; onLogin: () => Promise<void>; onCount: (count: number) => void;
 }) {
   const draftKey = `oroi:comment:${foodId}`;
@@ -1023,6 +1025,7 @@ function FoodComments({ foodId, userId, onLogin, onCount, children }: {
       const item = { target_key: target, user_id: userId, reaction };
       await saveCommentVote(foodId, item);
       setVotes((prev) => [...prev.filter((v) => v.target_key !== target || v.user_id !== userId), item]);
+      onVotesChanged();
     } catch { setStatus("Санал хадгалсангүй. Дахин оролдоно уу."); }
     finally { setThreadBusy(false); }
   }
