@@ -26,7 +26,7 @@ function mapFood(row: any): Food {
 export async function loadFoods(): Promise<Food[]> {
   if (!isSupabaseConfigured || !supabase) return demoFoods;
     const { data, error } = await supabase.from("foods").select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count)").eq("active", true).order("created_at", { ascending: false });
-  if (error || !data?.length) return demoFoods;
+  if (error || !data) return demoFoods;
   return data.map((row: any) => ({
     ...mapFood(row),
     upvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
@@ -242,11 +242,12 @@ export async function loadMyReviews(userId: string): Promise<{ id: string; foodI
     shareCount: shareError ? null : (shares ?? []).filter(share => share.review_id === row.id).length }));
 }
 
-export async function deleteOwnReview(reviewId: string, userId: string) {
+export async function deleteFoodWithReviews(reviewId: string) {
   if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
-  const { data, error } = await supabase.from("reviews").delete().eq("id", reviewId).eq("user_id", userId).select("id");
+  const { data, error } = await supabase.rpc("delete_food_with_reviews", { p_review_id: reviewId });
   if (error) throw error;
-  if (!data?.length) throw new Error("Шүүмж устсангүй.");
+  if (!data) throw new Error("Хоол устсангүй.");
+  return data as string;
 }
 
 export async function recordReviewShare(reviewId: string, userId: string) {

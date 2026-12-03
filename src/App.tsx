@@ -9,7 +9,7 @@ import { privacySections, termsSections, legalUpdated, legalContact } from "./da
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import { searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
@@ -606,7 +606,7 @@ export default function App() {
         </div>
       </main>}
 
-      {route.screen === "my-reviews" && <MyReviews user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
+      {route.screen === "my-reviews" && <MyReviews onDeleted={async () => setFoods(await loadFoods())} user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
 
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
@@ -776,7 +776,7 @@ function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: 
   </div>;
 }
 
-function MyReviews({ user, onNavigate, onLogin }: { user: User | null; onNavigate: (path: string) => void; onLogin: () => void }) {
+function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null; onNavigate: (path: string) => void; onLogin: () => void; onDeleted: () => Promise<void> }) {
   const [items, setItems] = useState<Awaited<ReturnType<typeof loadMyReviews>>>([]);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -827,15 +827,17 @@ function MyReviews({ user, onNavigate, onLogin }: { user: User | null; onNavigat
         </div>
       </article>)}</div>}
     {notice && <p role="status">{notice}</p>}
-    {deleteTarget && <Modal title="Шүүмж устгах уу?" onClose={() => { if (!deleting) setDeleteTarget(null); }}>
-      <p className="modal-description">Энэ шүүмж болон түүнд өгсөн санал, хариунууд устах бөгөөд буцаах боломжгүй.</p>
+    {deleteTarget && <Modal title="Хоолыг бүх шүүмжтэй нь устгах уу?" onClose={() => { if (!deleting) setDeleteTarget(null); }}>
+      <p className="modal-description">Тухайн хоолны карт, бүх хэрэглэгчийн шүүмж, сэтгэгдэл, хариу, шошго, санал болон share бүртгэл хамт устна. Буцаах боломжгүй. Хоолыг анх нэмсэн хэрэглэгч эсвэл админ энэ үйлдлийг хийх эрхтэй.</p>
       <button className="primary-button full-button" disabled={Boolean(deleting)} onClick={async () => {
         if (!user || deleting) return;
         setDeleting(deleteTarget);
         try {
-          if (!(import.meta.env.DEV && user.id === "local-preview")) await deleteOwnReview(deleteTarget, user.id);
-          setItems(current => current.filter(item => item.id !== deleteTarget)); setDeleteTarget(null); setNotice("Шүүмж устгалаа.");
-        } catch { setNotice("Шүүмж устгасангүй. Дахин оролдоно уу."); }
+          const targetFoodId = items.find(item => item.id === deleteTarget)?.foodId;
+          if (!(import.meta.env.DEV && user.id === "local-preview")) await deleteFoodWithReviews(deleteTarget);
+          setItems(current => current.filter(item => item.foodId !== targetFoodId)); setDeleteTarget(null); setNotice("Хоол болон бүх шүүмжийг устгалаа.");
+          await onDeleted();
+        } catch (error) { setNotice(error instanceof Error ? error.message : "Хоол устгасангүй. Дахин оролдоно уу."); }
         finally { setDeleting(null); }
       }}>{deleting ? "Устгаж байна…" : "Устгах"}</button>
       <button className="secondary-button full-button" disabled={Boolean(deleting)} onClick={() => setDeleteTarget(null)}>Болих</button>
