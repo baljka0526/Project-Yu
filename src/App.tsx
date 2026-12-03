@@ -8,7 +8,7 @@ import locationIcon from "./assets/location.svg";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { addReviewReply, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import { addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
@@ -85,6 +85,8 @@ export default function App() {
   const [isLocating, setIsLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
+  const tagVoteInFlight = useRef(false);
+  const [tagVoting, setTagVoting] = useState(false);
   const [detailTags, setDetailTags] = useState<FoodTag[]>([]);
   const [commentTotals, setCommentTotals] = useState<Record<string, number>>({});
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -146,7 +148,11 @@ export default function App() {
   }, [foods, query, maxPrice, maxDistance, location]);
 
   const candidates = route.screen === "results" ? filteredFoods : foods;
-  const visibleFoods = useMemo(() => discoveryFoods(candidates, discoveryTab, location), [candidates, discoveryTab, location]);
+  const matchingFoods = useMemo(() => discoveryFoods(candidates, discoveryTab, location), [candidates, discoveryTab, location]);
+  const showingRecommendations = route.screen === "home" && matchingFoods.length === 0 && foods.length > 0;
+  const visibleFoods = useMemo(() => showingRecommendations
+    ? [...foods].sort((a, b) => (b.upvotes ?? 0) - (a.upvotes ?? 0))
+    : matchingFoods, [showingRecommendations, foods, matchingFoods]);
   const gridRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const grid = gridRef.current;
@@ -239,11 +245,16 @@ export default function App() {
       sessionStorage.setItem("oroi:pending-tag-vote", JSON.stringify({ tagId: tag.id, foodId: tag.foodId }));
       await authWithGoogle(`/food/${encodeURIComponent(tag.foodId)}`); return;
     }
-    if (tag.voted) { setToast("Та энэ шошгонд аль хэдийн санал өгсөн байна."); return; }
-    const { error } = await castTagVote(tag.id, user.id);
-    if (error) { setToast(error.message.includes("duplicate") ? "Та энэ шошгонд аль хэдийн санал өгсөн байна." : "Санал хадгалж чадсангүй."); return; }
-    setDetailTags((current) => current.map((item) => item.id === tag.id ? { ...item, votes: item.votes + 1, voted: true } : item));
-    setToast("Санал нэмэгдлээ.");
+    if (tagVoteInFlight.current) return;
+    tagVoteInFlight.current = true; setTagVoting(true);
+    try {
+      const { error } = tag.voted ? await removeTagVote(tag.id, user.id) : await castTagVote(tag.id, user.id);
+      if (error) { setToast(tag.voted ? "Санал буцааж чадсангүй." : "Санал хадгалж чадсангүй."); return; }
+      setDetailTags((current) => current.map((item) => item.id === tag.id
+        ? { ...item, votes: Math.max(0, item.votes + (tag.voted ? -1 : 1)), voted: !tag.voted } : item));
+      setToast(tag.voted ? "Саналаа буцаалаа." : "Санал нэмэгдлээ.");
+    } catch { setToast("Санал өөрчилж чадсангүй. Дахин оролдоно уу."); }
+    finally { tagVoteInFlight.current = false; setTagVoting(false); }
   };
 
   const submitTag = async (event: FormEvent<HTMLFormElement>) => {
@@ -452,6 +463,9 @@ export default function App() {
             <button className="text-action" disabled={isLocating} onClick={askLocation}>Байршлаа ашиглах</button>
           </div>
         )}
+        {showingRecommendations && <p className="discovery-notice" role="status">{discoveryTab === "nearby"
+          ? `${nearbyWalkingMinutes} минут алхах зайд хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна.`
+          : "₮20,000-аас доош үнэтэй хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна."}</p>}
         {visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
             {visibleFoods.map((food) => <FoodCard key={food.id} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} />)}
@@ -465,13 +479,13 @@ export default function App() {
     </>
   );
 
-  const profileMenu = profileUser && <ProfileMenu user={profileUser} onNavigate={navigate} onSignOut={async () => {
+  const profileMenu = profileUser ? <ProfileMenu user={profileUser} onNavigate={navigate} onSignOut={async () => {
         if (previewSignedIn && !user) { setPreviewSignedIn(false); navigate("/"); return; }
         if (!supabase) return;
         const { error } = await supabase.auth.signOut({ scope: "local" });
         if (error) { setToast("Гарч чадсангүй. Дахин оролдоно уу."); return; }
         setUser(null); navigate("/"); setToast("Аккаунтаас гарлаа.");
-      }} />;
+      }} /> : <button className="login-cta" type="button" onClick={() => void authWithGoogle()}>Нэвтрэх</button>;
 
   return (
     <div className="app-shell">
@@ -540,7 +554,7 @@ export default function App() {
                   type="button"
                   onClick={() => onTagVote(tag)}
                   className={`tag-vote ${tag.voted ? "is-voted" : ""}`}
-                  aria-pressed={tag.voted}
+                  disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted}
                 >
                   <span className="tag-vote-text">
                     <span className="tag-vote-name">{tag.name}</span>
@@ -573,7 +587,7 @@ export default function App() {
           <Field label="Хоолны нэр"><input name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
           <Field label="Хоолны газрын нэр"><input name="restaurant" defaultValue={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""} placeholder="Санахгүй байвал яахынбээ" required /></Field>
           <Field label="Байршил"><input name="address" defaultValue={reviewDraft?.address ?? activeFood?.address ?? ""} placeholder="Ойролцоо хаяг нь байсан ч яахав" /></Field>
-          <div className="field-block"><span>Танд таалагдсан уу?</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
+          <div className="field-block"><span>Танд таалагдсан уу?</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
           <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setSelectedImage(event.target.files?.[0] ?? null)} /><span><Icon name="image" />{selectedImage ? selectedImage.name : "Зураг оруулах"}</span></label></div></div>
           {reviewDraft?.imageName && !selectedImage && <p className="helper-copy">Google нэвтрэхэд зураг дагалдаж ирэхгүй тул “{reviewDraft.imageName}”-ээ дахин сонгоно уу.</p>}
           <span className="character-count">{reviewBody.length} / 500</span>

@@ -83,6 +83,11 @@ export async function castTagVote(tagId: string, userId: string) {
   return supabase.from("tag_votes").insert({ tag_id: tagId, user_id: userId });
 }
 
+export async function removeTagVote(tagId: string, userId: string) {
+  if (!supabase) return { error: new Error("Холболт тохируулагдаагүй байна.") };
+  return supabase.from("tag_votes").delete().eq("tag_id", tagId).eq("user_id", userId);
+}
+
 export async function createFoodTag(foodId: string, name: string, emoji: string, userId: string) {
   if (!supabase) return { error: new Error("Холболт тохируулагдаагүй байна.") };
   const { data, error } = await supabase.from("food_tags").insert({ food_id: foodId, name: name.trim(), emoji, created_by: userId }).select("id").single();

@@ -641,3 +641,14 @@ a { color: inherit; }
   .my-review-heading button { font-size: 16px; }
   .my-review-card p { font-size: 14px; }
 }
+
+.login-cta { min-height: 44px; padding: 0 16px; border: 0; border-radius: 0; background: #ddebf9; color: #1f3347; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.login-cta:hover { background: #cedff0; }
+.hero-topbar > .login-cta { grid-column: 3; justify-self: end; }
+@media (max-width: 600px) {
+  .hero-topbar:has(> .login-cta) { grid-template-columns: minmax(0, 1fr) auto; }
+  .hero-topbar:has(> .login-cta) .new-review-button { grid-column: 1; justify-self: center; padding-inline: 10px; font-size: 14px; }
+  .hero-topbar > .login-cta { grid-column: 2; }
+  .site-header:has(.login-cta) { flex-wrap: wrap; }
+  .site-header:has(.login-cta) .header-actions { margin-left: auto; }
+}
