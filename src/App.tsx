@@ -107,7 +107,7 @@ export default function App() {
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
   const [saving, setSaving] = useState(false);
-  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; restaurantId?: string; address: string; body: string; imageName?: string } | null>(() => {
+  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; restaurantId?: string; address: string; price?: string; body: string; imageName?: string } | null>(() => {
     try { return JSON.parse(sessionStorage.getItem("oroi:review-draft") ?? "null"); } catch { return null; }
   });
   const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
@@ -335,6 +335,7 @@ export default function App() {
       restaurant: String(values.get("restaurant") ?? "").trim(),
       restaurantId: String(values.get("restaurant_id") ?? "") || undefined,
       address: String(values.get("address") ?? "").trim(),
+      price: String(values.get("price") ?? "").trim(),
       body: String(values.get("body") ?? "").trim(),
       imageName: selectedImage?.name ?? "",
     };
@@ -361,9 +362,9 @@ export default function App() {
     }
     const existingFood = draft.foodId ? foods.find((food) => food.id === draft.foodId && food.name === draft.foodName
       && food.restaurant === draft.restaurant && (!draft.restaurantId || food.restaurantId === draft.restaurantId)) : undefined;
-    const created = existingFood && !existingFood.demo ? { foodId: existingFood.id, restaurantId: existingFood.restaurantId, error: null } : await ensureFoodForReview({ name: draft.foodName, restaurant: draft.restaurant, restaurantId: draft.restaurantId, address: draft.address, imageUrl });
+    const created = existingFood && !existingFood.demo ? { foodId: existingFood.id, restaurantId: existingFood.restaurantId, error: null } : await ensureFoodForReview({ name: draft.foodName, restaurant: draft.restaurant, restaurantId: draft.restaurantId, address: draft.address, price: Number(draft.price), imageUrl });
     if (created.error) { setSaving(false); setToast(`Хоол хадгалсангүй: ${created.error.message}`); return; }
-    const { error } = await saveReview({ foodId: created.foodId, restaurantId: created.restaurantId, userId: user.id, label: "", body: draft.body, imageUrl });
+    const { error } = await saveReview({ foodId: created.foodId, restaurantId: created.restaurantId, userId: user.id, label: "", body: draft.body, paidPrice: Number(draft.price), imageUrl });
     setSaving(false);
     if (error) { setToast(`Сэтгэгдэл хадгалсангүй: ${error.message}`); return; }
     sessionStorage.removeItem("oroi:review-draft"); setReviewDraft(null);
@@ -619,6 +620,9 @@ export default function App() {
             setReviewErrors(current => ({ ...current, [name]: error }));
           }}>
           <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
+          <Field label="Хоолны үнэ (₮)" errorId="price-error" error={reviewErrors.price}><input name="price" type="number" inputMode="numeric" min={1} max={2147483647} step={1} required
+            defaultValue={reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : "")}
+            aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 18500" /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
             onSelect={(restaurant) => { if (addressField.current) addressField.current.value = restaurant.address || restaurant.city || ""; setReviewErrors(current => ({ ...current, restaurant: "", address: "" })); }} />
@@ -671,6 +675,8 @@ function validateReviewFields(values: FormData, file: File | null): Record<strin
     if (text.length < 2 || text.length > 120) errors[field] = `${label} 2–120 тэмдэгттэй байх ёстой.`;
   }
   if (String(values.get("address") ?? "").trim().length > 240) errors.address = "Хаяг 240 тэмдэгтээс хэтрэхгүй байна.";
+  const price = String(values.get("price") ?? "").trim();
+  if (!/^[0-9]+$/.test(price) || !Number.isSafeInteger(Number(price)) || Number(price) < 1 || Number(price) > 2147483647) errors.price = "Үнийг төгрөгөөр, 0-ээс их бүхэл тоогоор оруулна уу.";
   const body = String(values.get("body") ?? "").trim();
   if (!body && !file) errors.body = "Сэтгэгдэл бичих эсвэл зураг нэмнэ үү.";
   else if (body && (body.length < 10 || body.length > 500)) errors.body = "Сэтгэгдэл 10–500 тэмдэгттэй байх ёстой.";

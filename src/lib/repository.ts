@@ -96,7 +96,7 @@ export async function createFoodTag(foodId: string, name: string, emoji: string,
   return { error: vote.error };
 }
 
-export async function saveReview(input: { foodId: string; restaurantId: string; userId: string; label: string; body: string; imageUrl?: string | null }) {
+export async function saveReview(input: { foodId: string; restaurantId: string; userId: string; label: string; body: string; paidPrice: number; imageUrl?: string | null }) {
   if (!supabase) return { error: new Error("Холболт тохируулаагүй байна.") };
   return supabase.from("reviews").upsert({
     food_id: input.foodId,
@@ -104,6 +104,7 @@ export async function saveReview(input: { foodId: string; restaurantId: string; 
     user_id: input.userId,
     label: input.label,
     body: input.body.trim(),
+    price_paid: input.paidPrice,
     image_url: input.imageUrl ?? null,
   }, { onConflict: "food_id,user_id" });
 }
@@ -144,7 +145,7 @@ export async function searchRestaurants(prefix: string): Promise<RestaurantSugge
   return data ?? [];
 }
 
-export async function ensureFoodForReview(input: { name: string; restaurant: string; address: string; restaurantId?: string; imageUrl?: string | null }) {
+export async function ensureFoodForReview(input: { name: string; restaurant: string; address: string; restaurantId?: string; price?: number; imageUrl?: string | null }) {
   if (!supabase) return { foodId: "", restaurantId: "", error: new Error("Supabase тохируулаагүй байна.") };
 
   const lookup = supabase.from("restaurants").select("id");
@@ -169,8 +170,8 @@ export async function ensureFoodForReview(input: { name: string; restaurant: str
     restaurant_id: restaurantId,
     name: input.name.trim(),
     category: "Бусад",
-    price_min: 0,
-    price_max: 0,
+    price_min: input.price ?? 0,
+    price_max: input.price ?? 0,
     image_url: input.imageUrl ?? "",
     quote: "",
   }).select("id").single();
