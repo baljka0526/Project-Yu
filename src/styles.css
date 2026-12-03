@@ -733,3 +733,10 @@ a { color: inherit; }
 .review-image-previews > div { position: relative; }
 .review-image-previews img { display: block; width: 96px; height: 96px; object-fit: cover; }
 .review-image-previews button { position: absolute; top: 0; right: 0; width: 32px; height: 32px; padding: 0; border: 0; background: var(--ink); color: white; font-size: 22px; }
+
+.food-card-reactions button[aria-pressed="true"],
+.review-actions button[aria-pressed="true"] { background: #f9ded5; color: #a9361d; box-shadow: inset 0 0 0 1px #ed6e4a; }
+.food-card-reactions button[aria-pressed="true"]:hover,
+.review-actions button[aria-pressed="true"]:hover { background: #f6cdbf; }
+.food-card-reactions button:disabled,
+.review-actions button:disabled { cursor: wait; }

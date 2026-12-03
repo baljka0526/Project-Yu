@@ -13,7 +13,7 @@ import { privacySections, termsSections, legalUpdated, legalContact } from "./da
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import { loadOwnReactions, loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, FoodSlide, Review, UserLocation } from "./types";
@@ -110,6 +110,29 @@ export default function App() {
   const [reviewSuccess, setReviewSuccess] = useState(false);
   const [tagName, setTagName] = useState("");
   const [tagEmoji, setTagEmoji] = useState("😊");
+  const [ownReactions, setOwnReactions] = useState<{ userId: string; food: Record<string, "up" | "down">; review: Record<string, "up" | "down"> }>({ userId: "", food: {}, review: {} });
+  const reactionInFlight = useRef(false);
+  const [reactionBusy, setReactionBusy] = useState(false);
+  const foodSelections = ownReactions.userId === user?.id ? ownReactions.food : {};
+  const reviewSelections = ownReactions.userId === user?.id ? ownReactions.review : {};
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    loadOwnReactions(user.id).then(loaded => {
+      if (!cancelled) setOwnReactions(current => current.userId === user.id
+        ? { userId: user.id, food: { ...loaded.food, ...current.food }, review: { ...loaded.review, ...current.review } }
+        : { userId: user.id, ...loaded });
+    }).catch(() => { if (!cancelled) setToast("Таны өмнөх саналуудыг ачаалж чадсангүй."); });
+    return () => { cancelled = true; };
+  }, [user?.id]);
+  function selectReaction(kind: "food" | "review", id: string, reaction: "up" | "down" | undefined, userId: string) {
+    setOwnReactions(current => {
+      const next = current.userId === userId ? current : { userId, food: {}, review: {} };
+      const selections = { ...next[kind] };
+      if (reaction) selections[id] = reaction; else delete selections[id];
+      return { ...next, [kind]: selections };
+    });
+  }
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -414,10 +437,17 @@ export default function App() {
       sessionStorage.setItem("oroi:pending-review-reaction", JSON.stringify({ reviewId: review.id, foodId: review.foodId, reaction }));
       await authWithGoogle(`/food/${encodeURIComponent(review.foodId)}`); return;
     }
-    const { error } = await voteOnReview(review.id, user.id, reaction);
-    if (error) { setToast("Санал хадгалсангүй."); return; }
-    setReviews(await loadReviews(review.foodId));
-    setFoods(await loadFoods());
+    if (reactionInFlight.current || reviewSelections[review.id] === reaction) return;
+    reactionInFlight.current = true; setReactionBusy(true);
+    const previous = reviewSelections[review.id];
+    selectReaction("review", review.id, reaction, user.id);
+    try {
+      const { error } = await voteOnReview(review.id, user.id, reaction);
+      if (error) throw error;
+      setReviews(await loadReviews(review.foodId));
+      setFoods(await loadFoods());
+    } catch { selectReaction("review", review.id, previous, user.id); setToast("Санал хадгалсангүй."); }
+    finally { reactionInFlight.current = false; setReactionBusy(false); }
   };
 
   useEffect(() => {
@@ -429,7 +459,7 @@ export default function App() {
       sessionStorage.removeItem("oroi:pending-review-reaction");
       voteOnReview(pending.reviewId, user.id, pending.reaction).then(async ({ error }) => {
         if (error) setToast("Санал хадгалж чадсангүй.");
-        else { setReviews(await loadReviews(pending.foodId)); setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ."); }
+        else { selectReaction("review", pending.reviewId, pending.reaction, user.id); setReviews(await loadReviews(pending.foodId)); setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ."); }
       });
     } catch { sessionStorage.removeItem("oroi:pending-review-reaction"); }
   }, [user?.id]);
@@ -440,9 +470,16 @@ export default function App() {
       sessionStorage.setItem("oroi:pending-food-reaction", JSON.stringify({ foodId: food.id, reaction }));
       await authWithGoogle(`/food/${encodeURIComponent(food.id)}`); return;
     }
-    const { error } = await voteOnFood(food.id, user.id, reaction);
-    if (error) { setToast("Санал хадгалсангүй."); return; }
-    const next = await loadFoods(); setFoods(next); setToast("Санал бүртгэгдлээ.");
+    if (reactionInFlight.current || foodSelections[food.id] === reaction) return;
+    reactionInFlight.current = true; setReactionBusy(true);
+    const previous = foodSelections[food.id];
+    selectReaction("food", food.id, reaction, user.id);
+    try {
+      const { error } = await voteOnFood(food.id, user.id, reaction);
+      if (error) throw error;
+      setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ.");
+    } catch { selectReaction("food", food.id, previous, user.id); setToast("Санал хадгалсангүй."); }
+    finally { reactionInFlight.current = false; setReactionBusy(false); }
   };
 
   useEffect(() => {
@@ -454,7 +491,7 @@ export default function App() {
       sessionStorage.removeItem("oroi:pending-food-reaction");
       voteOnFood(pending.foodId, user.id, pending.reaction).then(async ({ error }) => {
         if (error) setToast("Санал хадгалж чадсангүй.");
-        else { setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ."); }
+        else { selectReaction("food", pending.foodId, pending.reaction, user.id); setFoods(await loadFoods()); setToast("Санал бүртгэгдлээ."); }
       });
     } catch { sessionStorage.removeItem("oroi:pending-food-reaction"); }
   }, [user?.id]);
@@ -526,7 +563,7 @@ export default function App() {
           : "₮20,000-аас доош үнэтэй хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна."}</p>}
         {visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
-            {visibleFoods.map((food) => <FoodCard key={food.id} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} />)}
+            {visibleFoods.map((food) => <FoodCard key={food.id} selected={foodSelections[food.id]} busy={reactionBusy} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} />)}
           </div>
         ) : (
           <p className="discovery-notice" role="status">{discoveryTab === "nearby"
@@ -617,12 +654,12 @@ export default function App() {
             </div>
           </section>
           <section className="detail-location"><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></section>
-          <div className="food-card-reactions detail-reactions"><button onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 150}</button><button onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 250}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {(commentTotals[activeFood.id] ?? 0) + reviews.length}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
+          <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 150}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 250}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {(commentTotals[activeFood.id] ?? 0) + reviews.length}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
             <FoodComments key={activeFood.id} onVotesChanged={() => { void loadFoods().then(setFoods); }} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)} onCount={(count) => setCommentTotals((prev) => prev[activeFood.id] === count ? prev : { ...prev, [activeFood.id]: count })}>
               {(thread) => reviews.length > 0 && <div className="review-list">{reviews.map((review) =>
-                <ReviewCard key={review.id} review={review} thread={thread} onReact={reviewReaction} onReply={() => setReplyFor(replyFor === review.id ? null : review.id)} />
+                <ReviewCard key={review.id} selected={reviewSelections[review.id]} busy={reactionBusy} review={review} thread={thread} onReact={reviewReaction} onReply={() => setReplyFor(replyFor === review.id ? null : review.id)} />
               )}</div>}
             </FoodComments>
             {replyFor && <form className="inline-form" onSubmit={(event) => { const review = reviews.find((item) => item.id === replyFor); if (review) void submitReply(event, review); }}><label htmlFor="reply-body">Хариу бичих</label><textarea id="reply-body" value={replyText} maxLength={500} onChange={(event) => setReplyText(event.target.value)} required placeholder="Нэмэх зүйл байвал бичээрэй..." /><button className="primary-button" type="submit">Хариу илгээх</button></form>}
@@ -919,7 +956,7 @@ function OriginalReview({ review, label = "Анхны шүүмж" }: { review: N
   </section>;
 }
 
-function FoodCard({ food, location, onOpen, onReaction, onShare }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
+function FoodCard({ food, location, onOpen, onReaction, onShare, selected, busy }: { selected?: "up" | "down"; busy?: boolean; food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
     <FoodGallery slides={foodGallerySlides(food)} name={food.name} onOpen={onOpen} />
@@ -931,7 +968,7 @@ function FoodCard({ food, location, onOpen, onReaction, onShare }: { food: Food;
           <strong>{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</strong>
         </div>
       </div>
-      <div className="food-card-reactions"><button onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>
+      <div className="food-card-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={selected === "up"} disabled={busy} onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={selected === "down"} disabled={busy} onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>
     </div>
   </article>;
 }
@@ -956,14 +993,14 @@ function DiscussionActions({ up, down, onVote, onReply, selected, busy }: {
   </div>;
 }
 
-function ReviewCard({ review, onReact, onReply, thread }: { review: Review; onReact: (review: Review, reaction: "up" | "down") => void; onReply: () => void; thread: ThreadActions }) {
+function ReviewCard({ review, onReact, onReply, thread, selected, busy }: { selected?: "up" | "down"; busy?: boolean; review: Review; onReact: (review: Review, reaction: "up" | "down") => void; onReply: () => void; thread: ThreadActions }) {
   return <article className="review-card">
     <div className="review-person">{review.avatarUrl ? <img src={review.avatarUrl} alt="" /> : <span className="review-avatar">{review.displayName.slice(0, 1)}</span>}<strong>{review.displayName}</strong><time>{relativeDate(review.createdAt)}</time></div>
     {review.label && <span className="review-tag">{review.label}</span>}
     {review.body && <p>{review.body}</p>}
     {uniqueImages([review.imageUrl, ...(review.imageUrls ?? [])]).map(url => <img key={url} className="review-photo" src={url} alt="Хэрэглэгчийн оруулсан хоолны зураг" loading="lazy" />)}
     {review.id.startsWith("sample-") ? thread("review:" + review.id, review.upvotes, review.downvotes) :
-      <DiscussionActions up={review.upvotes} down={review.downvotes} onVote={(direction) => onReact(review, direction)} onReply={onReply} />}
+      <DiscussionActions selected={selected} busy={busy} up={review.upvotes} down={review.downvotes} onVote={(direction) => onReact(review, direction)} onReply={onReply} />}
     {Boolean(review.replies?.length) && <div className="review-replies">{review.replies?.map((reply) =>
       <div className="review-reply" key={reply.id}>
         <div className="review-person"><span className="review-avatar">{reply.displayName.slice(0, 1)}</span><strong>{reply.displayName}</strong><time>{relativeDate(reply.createdAt)}</time></div>

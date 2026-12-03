@@ -174,6 +174,20 @@ export async function voteOnFood(foodId: string, userId: string, reaction: "up" 
   return supabase.from("food_reactions").upsert({ food_id: foodId, user_id: userId, reaction }, { onConflict: "food_id,user_id" });
 }
 
+export async function loadOwnReactions(userId: string): Promise<{ food: Record<string, "up" | "down">; review: Record<string, "up" | "down"> }> {
+  if (!supabase) return { food: {}, review: {} };
+  const [foods, reviews] = await Promise.all([
+    supabase.from("food_reactions").select("food_id,reaction").eq("user_id", userId),
+    supabase.from("review_reactions").select("review_id,reaction").eq("user_id", userId),
+  ]);
+  if (foods.error) throw foods.error;
+  if (reviews.error) throw reviews.error;
+  return {
+    food: Object.fromEntries((foods.data ?? []).map(row => [row.food_id, row.reaction])),
+    review: Object.fromEntries((reviews.data ?? []).map(row => [row.review_id, row.reaction])),
+  };
+}
+
 export async function uploadReviewImage(file: File, userId: string) {
   if (!supabase) return { url: null, error: new Error("Холболт тохируулаагүй байна.") };
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
