@@ -8,17 +8,18 @@ import locationIcon from "./assets/location.svg";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { addReviewReply, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, loadFoods, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
+import { addReviewReply, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteOwnReview, recordReviewShare, loadFoods, loadMyReviews, loadReviews, loadTags, saveReview, uploadReviewImage, voteOnFood, voteOnReview } from "./lib/repository";
 import type { CommentVote, FoodTag } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
 
-type Screen = "home" | "search" | "results" | "detail" | "review";
+type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews";
 type Route = { screen: Screen; foodId?: string };
 type User = { id: string; email?: string; user_metadata?: Record<string, any> };
 
 function parseRoute(): Route {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
+  if (path === "/my-reviews") return { screen: "my-reviews" };
   if (path === "/search") return { screen: "search" };
   if (path === "/results") return { screen: "results" };
   if (path === "/review") return { screen: "review", foodId: new URLSearchParams(location.search).get("food") ?? undefined };
@@ -69,6 +70,8 @@ export default function App() {
   const { route, navigate } = useNavigation();
   const [foods, setFoods] = useState<Food[]>(demoFoods);
   const [user, setUser] = useState<User | null>(null);
+  const [previewSignedIn, setPreviewSignedIn] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "signed-in");
+  const profileUser = user ?? (previewSignedIn ? { id: "local-preview", user_metadata: { nickname: "Шүүмжлэгч #12345" } } : null);
   const [location, setLocation] = useState<UserLocation | null>(() => {
     try {
       const saved: UserLocation | null = JSON.parse(localStorage.getItem("oroi-location") ?? "null");
@@ -443,12 +446,13 @@ export default function App() {
         ))}
       </div>
       <div id="discovery-panel" role="tabpanel" aria-labelledby={`tab-${discoveryTab}`}>
-        {needsLocation ? (
+        {needsLocation && (
           <div className="discovery-notice">
             <p role="status">{locationNotice || "Ойрхон газруудыг харахын тулд байршлаа хуваалцаарай."}</p>
             <button className="text-action" disabled={isLocating} onClick={askLocation}>Байршлаа ашиглах</button>
           </div>
-        ) : visibleFoods.length ? (
+        )}
+        {visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
             {visibleFoods.map((food) => <FoodCard key={food.id} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} />)}
           </div>
@@ -461,22 +465,34 @@ export default function App() {
     </>
   );
 
+  const profileMenu = profileUser && <ProfileMenu user={profileUser} onNavigate={navigate} onSignOut={async () => {
+        if (previewSignedIn && !user) { setPreviewSignedIn(false); navigate("/"); return; }
+        if (!supabase) return;
+        const { error } = await supabase.auth.signOut({ scope: "local" });
+        if (error) { setToast("Гарч чадсангүй. Дахин оролдоно уу."); return; }
+        setUser(null); navigate("/"); setToast("Аккаунтаас гарлаа.");
+      }} />;
+
   return (
     <div className="app-shell">
+
       {route.screen !== "home" && <header className="site-header">
         <div className="header-pattern" aria-hidden="true" />
+        <div className="header-brand-actions">
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }} aria-label="Орой нүүр хуудас">
           <span className="brand-word">ЮУ?</span>
         </a>
+          <button className="header-pick" onClick={chooseAnything}>Юу ч яахав</button>
+        </div>
         <div className="header-actions">
           <button className="icon-button" onClick={() => navigate("/search")} aria-label="Хайх"><Icon name="search" /></button>
-          <button className="header-pick" onClick={chooseAnything}>Юу ч яахав</button>
+          {profileMenu}
         </div>
       </header>}
 
       {route.screen === "home" && <main className="page-wrap home-page">
         <section className="hero-panel">
-          <button className="new-review-button" onClick={() => navigate("/review")}><span>＋</span> Шинэ шүүмж бичих</button>
+          <div className="hero-topbar"><button className="new-review-button" onClick={() => navigate("/review")}><span>＋</span> Шинэ шүүмж бичих</button>{profileMenu}</div>
           <p className="hero-title">ОРОЙ ЮУ ИДЭХ ҮҮ?</p>
           <div className="hero-actions"><button className="primary-button hero-button" onClick={chooseAnything}>Юу ч яахав</button><span>эсвэл</span><button className="hero-search" onClick={() => navigate("/search")}><Icon name="search" /><span>Бодсон хоол байвал хайгаад үзэх юм уу?</span></button></div>
         </section>
@@ -549,6 +565,8 @@ export default function App() {
         </div>
       </main>}
 
+      {route.screen === "my-reviews" && <MyReviews user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
+
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
         <form className="review-form" onSubmit={submitReviewForm} key={activeFood?.id ?? "new"}>
@@ -570,6 +588,115 @@ export default function App() {
       {toast && <div role="status" className="toast"><Icon name="check" /> {toast}</div>}
     </div>
   );
+}
+
+function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: (path: string) => void; onSignOut: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [nickname, setNickname] = useState("");
+  const name = nickname || (import.meta.env.DEV && user.id === "local-preview" ? "Шүүмжлэгч #12345" : "Миний профайл");
+  useEffect(() => {
+    let cancelled = false;
+    setNickname("");
+    if (supabase && user.id !== "local-preview") {
+      supabase.from("profiles").select("display_name").eq("id", user.id).single().then(({ data }) => {
+        if (!cancelled && /^Шүүмжлэгч #[0-9]+$/.test(data?.display_name ?? "")) setNickname(data!.display_name);
+      });
+    }
+    return () => { cancelled = true; };
+  }, [user.id]);
+  const avatar = user.user_metadata?.avatar_url as string | undefined;
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => { if (!container.current?.contains(event.target as Node)) setOpen(false); };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeEscape);
+    return () => { document.removeEventListener("pointerdown", closeOutside); document.removeEventListener("keydown", closeEscape); };
+  }, [open]);
+  const go = (path: string) => { setOpen(false); onNavigate(path); };
+  return <div className="profile-menu" ref={container}>
+    <button ref={trigger} className="profile-trigger" type="button" aria-expanded={open} aria-controls="profile-panel" aria-label="Профайл цэс" onClick={() => setOpen(!open)}>
+      <span className="profile-avatar">{avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : <Icon name="user" />}</span>
+    </button>
+    {open && <div className="profile-panel" id="profile-panel">
+      <div className="profile-identity"><strong>{name}</strong></div>
+      <nav aria-label="Хэрэглэгчийн цэс">
+        <button type="button" onClick={() => go("/my-reviews")}><FoodIcon name="comment" />Миний шүүмжүүд</button>
+        <button type="button" onClick={() => go("/review")}><span className="profile-plus" aria-hidden="true">+</span>Шинэ шүүмж бичих</button>
+        <button className="profile-signout" type="button" disabled={signingOut} onClick={async () => { setSigningOut(true); try { await onSignOut(); } finally { setSigningOut(false); setOpen(false); } }}><span aria-hidden="true">↪</span>{signingOut ? "Гарч байна…" : "Гарах"}</button>
+      </nav>
+    </div>}
+  </div>;
+}
+
+function MyReviews({ user, onNavigate, onLogin }: { user: User | null; onNavigate: (path: string) => void; onLogin: () => void }) {
+  const [items, setItems] = useState<Awaited<ReturnType<typeof loadMyReviews>>>([]);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(Boolean(user));
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setItems([]); setError(false);
+    if (!user) { setLoading(false); return; }
+    if (import.meta.env.DEV && user.id === "local-preview") {
+      setItems([
+        { id: "preview-review-1", foodId: "sample-chicken", foodName: "Өег багц", restaurant: "KFC", body: "Тахиа нь халуун, шаржигнуур байсан. Соус нь дажгүй, ганцаараа идэхэд яг таарсан өег порцтой юм байна.", imageUrl: demoFoods[0].photo, createdAt: "2026-12-03T10:00:00Z", upvotes: 24, downvotes: 3, commentCount: 6, shareCount: 4 },
+        { id: "preview-review-2", foodId: "sample-tsuivan", foodName: "Цуйван", restaurant: "Шөлөндө", body: "Гурил нь зөөлөн, мах нь хангалттай байлаа. Захиалга хурдан гарсан. Дараа ирэхдээ давс багатай хийлгэж үзнэ ээ.", imageUrl: null, createdAt: "2026-12-02T12:00:00Z", upvotes: 18, downvotes: 1, commentCount: 2, shareCount: 3 },
+      ]);
+      setLoading(false); return;
+    }
+    setLoading(true);
+    loadMyReviews(user.id).then(data => { if (!cancelled) setItems(data); })
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [user?.id]);
+  return <main className="page-wrap subpage my-reviews-page">
+    <div className="my-reviews-heading"><h1>Миний шүүмжүүд</h1>{user && <button className="primary-button" onClick={() => onNavigate("/review")}>+ Шинэ шүүмж бичих</button>}</div>
+    {!user ? <div className="empty-state"><p>Өөрийн шүүмжүүдийг харахын тулд нэвтэрнэ үү.</p><button className="text-action" onClick={onLogin}>Google-ээр нэвтрэх</button></div>
+      : loading ? <p role="status">Шүүмжүүдийг ачаалж байна…</p>
+      : error ? <p role="alert">Шүүмжүүдийг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
+      : !items.length ? <div className="empty-state"><p>Та одоогоор шүүмж бичээгүй байна.</p><button className="text-action" onClick={() => onNavigate("/review")}>Шинэ шүүмж бичих</button></div>
+      : <div className="my-review-list">{items.map(item => <article className={`my-review-card ${item.imageUrl ? "has-image" : ""}`} key={item.id}>
+        {item.imageUrl && <img className="my-review-image" src={item.imageUrl} alt="Шүүмжийн зураг" loading="lazy" />}
+        <div className="my-review-content"><div className="my-review-heading"><button onClick={() => onNavigate(`/food/${encodeURIComponent(item.foodId)}`)}>{item.restaurant} — {item.foodName}</button><time dateTime={item.createdAt}>{new Intl.DateTimeFormat("mn-MN", { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div>
+        <p>{item.body}</p>
+        <div className="my-review-footer"><div className="my-review-stats">
+          <span aria-label={`${item.upvotes} дээш санал`}><FoodIcon name="upvote" />{item.upvotes}</span>
+          <span aria-label={`${item.downvotes} доош санал`}><FoodIcon name="downvote" />{item.downvotes}</span>
+          <button type="button" aria-label={`${item.commentCount} сэтгэгдэл харах`} onClick={() => onNavigate(`/food/${encodeURIComponent(item.foodId)}#reviews`)}><FoodIcon name="comment" />{item.commentCount}</button>
+          <button type="button" aria-label="Шүүмж хуваалцах" title={item.shareCount === null ? "Хуваалцсан тоог бүртгэх тохиргоо хүлээгдэж байна" : "Хуваалцах"} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(`${window.location.origin}/food/${encodeURIComponent(item.foodId)}#reviews`);
+              if (user?.id === "local-preview" && import.meta.env.DEV || user && await recordReviewShare(item.id, user.id)) {
+                setItems(current => current.map(review => review.id === item.id ? { ...review, shareCount: (review.shareCount ?? 0) + 1 } : review));
+              }
+              setNotice("Холбоос хууллаа.");
+            } catch { setNotice("Холбоос хуулж чадсангүй."); }
+          }}><FoodIcon name="share" />{item.shareCount ?? "—"}</button>
+        </div><button className="delete-review-button" type="button" onClick={() => setDeleteTarget(item.id)}>Устгах</button></div>
+        </div>
+      </article>)}</div>}
+    {notice && <p role="status">{notice}</p>}
+    {deleteTarget && <Modal title="Шүүмж устгах уу?" onClose={() => { if (!deleting) setDeleteTarget(null); }}>
+      <p className="modal-description">Энэ шүүмж болон түүнд өгсөн санал, хариунууд устах бөгөөд буцаах боломжгүй.</p>
+      <button className="primary-button full-button" disabled={Boolean(deleting)} onClick={async () => {
+        if (!user || deleting) return;
+        setDeleting(deleteTarget);
+        try {
+          if (!(import.meta.env.DEV && user.id === "local-preview")) await deleteOwnReview(deleteTarget, user.id);
+          setItems(current => current.filter(item => item.id !== deleteTarget)); setDeleteTarget(null); setNotice("Шүүмж устгалаа.");
+        } catch { setNotice("Шүүмж устгасангүй. Дахин оролдоно уу."); }
+        finally { setDeleting(null); }
+      }}>{deleting ? "Устгаж байна…" : "Устгах"}</button>
+      <button className="secondary-button full-button" disabled={Boolean(deleting)} onClick={() => setDeleteTarget(null)}>Болих</button>
+    </Modal>}
+  </main>;
 }
 
 function FoodCard({ food, location, onOpen, onReaction }: { food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void }) {

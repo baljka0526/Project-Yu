@@ -207,3 +207,32 @@ export async function saveCommentVote(foodId: string, vote: CommentVote) {
     { onConflict: "food_key,target_key,user_id" });
   if (error) throw error;
 }
+
+export async function loadMyReviews(userId: string): Promise<{ id: string; foodId: string; foodName: string; restaurant: string; body: string; imageUrl: string | null; createdAt: string; upvotes: number; downvotes: number; commentCount: number; shareCount: number | null }[]> {
+  if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
+  const { data, error } = await supabase.from("reviews")
+    .select("id, food_id, body, image_url, created_at, foods(name), restaurants(name), review_reactions(reaction), review_replies(count)")
+    .eq("user_id", userId).order("created_at", { ascending: false });
+  if (error) throw error;
+  const { data: shares, error: shareError } = await supabase.from("review_shares").select("review_id").in("review_id", (data ?? []).map(row => row.id));
+  return (data ?? []).map((row: any) => ({ id: row.id, foodId: row.food_id,
+    foodName: row.foods?.name ?? "Хоол", restaurant: row.restaurants?.name ?? "Хоолны газар",
+    body: row.body ?? "", imageUrl: row.image_url, createdAt: row.created_at,
+    upvotes: row.review_reactions?.filter((vote: any) => vote.reaction === "up").length ?? 0,
+    downvotes: row.review_reactions?.filter((vote: any) => vote.reaction === "down").length ?? 0,
+    commentCount: row.review_replies?.[0]?.count ?? 0,
+    shareCount: shareError ? null : (shares ?? []).filter(share => share.review_id === row.id).length }));
+}
+
+export async function deleteOwnReview(reviewId: string, userId: string) {
+  if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
+  const { data, error } = await supabase.from("reviews").delete().eq("id", reviewId).eq("user_id", userId).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Шүүмж устсангүй.");
+}
+
+export async function recordReviewShare(reviewId: string, userId: string) {
+  if (!supabase) return false;
+  const { error } = await supabase.from("review_shares").insert({ review_id: reviewId, user_id: userId });
+  return !error;
+}

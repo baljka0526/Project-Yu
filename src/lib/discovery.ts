@@ -19,6 +19,7 @@ export function walkingMinutes(food: Food, location: UserLocation | null) {
 }
 
 export function discoveryFoods(foods: Food[], tab: DiscoveryTab, location: UserLocation | null) {
+  if (tab === "nearby" && (location?.latitude == null || location.longitude == null)) return [...foods];
   const eligible = foods.filter((food) => {
     if (tab === "budget") return food.priceMax > 0 && food.priceMax < budgetLimit;
     const minutes = walkingMinutes(food, location);
