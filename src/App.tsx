@@ -5,6 +5,7 @@ import voteDownIcon from "./assets/vote-down.svg";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
+import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { discoveryFoods, distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
@@ -13,13 +14,15 @@ import type { RestaurantSuggestion, CommentVote, FoodTag } from "./lib/repositor
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, Review, UserLocation } from "./types";
 
-type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews";
+type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews" | "privacy" | "terms";
 type Route = { screen: Screen; foodId?: string };
 type User = { id: string; email?: string; user_metadata?: Record<string, any> };
 
 function parseRoute(): Route {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   if (path === "/my-reviews") return { screen: "my-reviews" };
+  if (path === "/privacy") return { screen: "privacy" };
+  if (path === "/terms") return { screen: "terms" };
   if (path === "/search") return { screen: "search" };
   if (path === "/results") return { screen: "results" };
   if (path === "/review") return { screen: "review", foodId: new URLSearchParams(location.search).get("food") ?? undefined };
@@ -636,6 +639,17 @@ export default function App() {
           <button type="button" className="secondary-button full-button" onClick={() => activeFood ? navigate(`/food/${encodeURIComponent(activeFood.id)}`) : navigate("/")}>Болих</button>
         </form>
       </main>}
+
+      {(route.screen === "privacy" || route.screen === "terms") && <main className="page-wrap legal-page">
+        <p className="legal-date">{import.meta.env.DEV ? "Батлуулахаар бэлдсэн төсөл · " : "Шинэчилсэн: "}{legalUpdated}</p>
+        <h1>{route.screen === "privacy" ? "Нууцлалын бодлого" : "Үйлчилгээний нөхцөл"}</h1>
+        {(route.screen === "privacy" ? privacySections : termsSections).map(section => <section key={section.title}><h2>{section.title}</h2>{section.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</section>)}
+        <a className="text-action" href={`mailto:${legalContact}`}>{legalContact}</a>
+      </main>}
+      <footer className="legal-footer">
+        <p>Орой? — Хоол, хоолны газар хайж, туршлагаа хуваалцах газар.</p>
+        <nav aria-label="Үйлчилгээний мэдээлэл"><a href="/privacy" onClick={event => { event.preventDefault(); navigate("/privacy"); }}>Нууцлалын бодлого</a><a href="/terms" onClick={event => { event.preventDefault(); navigate("/terms"); }}>Үйлчилгээний нөхцөл</a></nav>
+      </footer>
 
       {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><label>Шошгийн нэр<input maxLength={32} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Жишээ нь: Дахиад идмээр" required /></label><div className="emoji-picker"><span>Тохирох эможи</span><p>Тохирох эможик сонгож шошгоо нэмээрэй</p><div>{["😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
       {showAuthHelp && <Modal title="Google нэвтрэлт" onClose={() => setShowAuthHelp(false)}><p className="modal-description">Google нэвтрэлтийг идэвхжүүлэхийн тулд Supabase URL болон Publishable key тохируулж, Google provider-ийг холбоно. Тохиргооны заавар README-д бий.</p><button className="primary-button full-button" onClick={() => setShowAuthHelp(false)}>Ойлголоо</button></Modal>}

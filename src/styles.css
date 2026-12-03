@@ -672,3 +672,14 @@ a { color: inherit; }
 .restaurant-suggestions strong { font-size: 14px; font-weight: 500; }
 .restaurant-suggestions span, .restaurant-suggestions p { font-size: 12px; color: var(--muted); line-height: 1.4; }
 .restaurant-suggestions p { margin: 0; padding: 10px 14px; }
+
+.legal-page { max-width: 820px; padding-top: 40px; }
+.legal-page h1 { margin: 0 0 32px; font-size: clamp(28px, 5vw, 40px); font-weight: 600; letter-spacing: -.04em; }
+.legal-date { color: var(--muted); font-size: 13px; }
+.legal-page section { margin-block: 28px; }
+.legal-page h2 { margin: 0 0 12px; font-size: 20px; font-weight: 500; }
+.legal-page section p { margin: 12px 0; font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.legal-footer { padding: 24px max(18px, calc((100% - 1060px) / 2)); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.6; }
+.legal-footer p { margin: 0 0 12px; }
+.legal-footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.legal-footer a { text-underline-offset: 3px; }
