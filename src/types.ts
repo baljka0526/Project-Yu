@@ -7,6 +7,7 @@ export type Food = {
   priceMin: number;
   priceMax: number;
   photo: string;
+  photos?: string[];
   quote: string;
   address: string;
   city: string;
@@ -37,6 +38,7 @@ export type Review = {
   label: string;
   body: string;
   imageUrl?: string | null;
+  imageUrls?: string[];
   createdAt: string;
   upvotes: number;
   downvotes: number;
