@@ -5,6 +5,7 @@ import voteDownIcon from "./assets/vote-down.svg";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
+import { formatCompactCount } from "./lib/counts";
 import { ShareDialog } from "./ShareDialog";
 import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
@@ -95,6 +96,7 @@ export default function App() {
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
   const tagVoteInFlight = useRef(false);
+  const voterRequestVersion = useRef(0);
   const [tagVoting, setTagVoting] = useState(false);
   const [shareFood, setShareFood] = useState<Food | null>(null);
   const [voterTotal, setVoterTotal] = useState<{ foodId: string; count: number | null } | null>(null);
@@ -120,6 +122,10 @@ export default function App() {
   const activeFood = foods.find((food) => food.id === route.foodId) ?? demoFoods.find((food) => food.id === route.foodId) ?? null;
   const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
     .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
+  const firstImageReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id && review.imageUrl?.trim())
+    .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
+  const detailPhoto = activeFood?.photo?.trim() || firstImageReview?.imageUrl?.trim() || "";
+  const detailQuote = activeFood?.quote?.trim() || firstImageReview?.body || firstReview?.body || "";
 
   useEffect(() => {
     loadFoods().then(foods => setFoods(previewFoodImages(foods)));
@@ -142,13 +148,16 @@ export default function App() {
     const foodId = activeFood?.id;
     if (!foodId) { setVoterTotal(null); return; }
     if (foodId.startsWith("sample-")) { setVoterTotal({ foodId, count: 0 }); return; }
+    if (tagVoteInFlight.current) return;
+    const requestVersion = ++voterRequestVersion.current;
     let cancelled = false;
-    setVoterTotal({ foodId, count: null });
+    setVoterTotal(current => current?.foodId === foodId ? current : { foodId, count: activeFood.tagVoterCount ?? null });
     loadFoodSocialStats([foodId]).then(stats => {
-      if (!cancelled) setVoterTotal({ foodId, count: stats[foodId]?.voterCount ?? null });
-    }).catch(() => { if (!cancelled) setVoterTotal({ foodId, count: null }); });
+      const count = stats[foodId]?.voterCount;
+      if (!cancelled && requestVersion === voterRequestVersion.current && count !== undefined) setVoterTotal({ foodId, count });
+    }).catch(() => { /* Keep the last known count while a background refresh fails. */ });
     return () => { cancelled = true; };
-  }, [activeFood?.id, detailTags]);
+  }, [activeFood?.id, user?.id, detailTags, tagVoting]);
 
   useEffect(() => {
     if (route.screen === "review") setReviewBody(reviewDraft?.body ?? "");
@@ -274,13 +283,23 @@ export default function App() {
     }
     if (tagVoteInFlight.current) return;
     tagVoteInFlight.current = true; setTagVoting(true);
+    ++voterRequestVersion.current;
+    const hadOtherVotes = detailTags.some(item => item.foodId === tag.foodId && item.id !== tag.id && item.voted);
+    const voterDelta = hadOtherVotes ? 0 : tag.voted ? -1 : 1;
+    const previousTotal = voterTotal;
+    setDetailTags(current => current.map(item => item.id === tag.id
+      ? { ...item, votes: Math.max(0, item.votes + (tag.voted ? -1 : 1)), voted: !tag.voted } : item));
+    setVoterTotal(current => current?.foodId === tag.foodId && current.count !== null
+      ? { ...current, count: Math.max(0, current.count + voterDelta) } : current);
     try {
       const { error } = tag.voted ? await removeTagVote(tag.id, user.id) : await castTagVote(tag.id, user.id);
-      if (error) { setToast(tag.voted ? "Санал буцааж чадсангүй." : "Санал хадгалж чадсангүй."); return; }
-      setDetailTags((current) => current.map((item) => item.id === tag.id
-        ? { ...item, votes: Math.max(0, item.votes + (tag.voted ? -1 : 1)), voted: !tag.voted } : item));
+      if (error) throw error;
       setToast(tag.voted ? "Саналаа буцаалаа." : "Санал нэмэгдлээ.");
-    } catch { setToast("Санал өөрчилж чадсангүй. Дахин оролдоно уу."); }
+    } catch {
+      setDetailTags(current => current.map(item => item.id === tag.id ? tag : item));
+      setVoterTotal(current => current?.foodId === tag.foodId ? previousTotal : current);
+      setToast("Санал өөрчилж чадсангүй. Дахин оролдоно уу.");
+    }
     finally { tagVoteInFlight.current = false; setTagVoting(false); }
   };
 
@@ -571,15 +590,15 @@ export default function App() {
 
       {route.screen === "detail" && activeFood && <main className="page-wrap detail-page">
         <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1></section>
-        {activeFood.photo?.trim() && <div className="detail-media">
+        {detailPhoto && <div className="detail-media">
           <div className="detail-photo">
-            <img src={activeFood.photo} alt={activeFood.name} />
+            <img src={detailPhoto} alt={activeFood.name} />
             <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div>
-            <span className="photo-caption">“{activeFood.quote}”</span>
+            {detailQuote && <span className="photo-caption">“{detailQuote}”</span>}
           </div>
           <span className="detail-photo-dots" aria-hidden="true"><i /><i /><i /><i /></span>
         </div>}
-        {!activeFood.photo?.trim() && firstReview && <section className="detail-media original-review" aria-label="Анхны шүүмж">
+        {!detailPhoto && firstReview && <section className="detail-media original-review" aria-label="Анхны шүүмж">
           <div className="original-review-person">
             {firstReview.avatarUrl ? <img src={firstReview.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{firstReview.displayName.slice(0, 1)}</span>}
             <strong>{firstReview.displayName}</strong><span aria-hidden="true">·</span><time dateTime={firstReview.createdAt}>{relativeDate(firstReview.createdAt)}</time>
@@ -588,7 +607,7 @@ export default function App() {
         </section>}
         <div className="detail-info">
           <section className="detail-ratings">
-            <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title="Шошгод санал өгсөн давхардалгүй хэрэглэгч" aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? new Intl.NumberFormat("mn-MN").format(voterTotal.count) : "—"}</span></div>
+            <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title={voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? `${voterTotal.count.toLocaleString("mn-MN")} давхардалгүй хэрэглэгч` : "Шошгод санал өгсөн давхардалгүй хэрэглэгч"} aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? formatCompactCount(voterTotal.count) : "—"}</span></div>
             <div className="tag-list">
               <NewTagButton onClick={() => setShowTagForm(true)} />
               {detailTags.map((tag) => (
