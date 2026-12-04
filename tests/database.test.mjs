@@ -1,0 +1,74 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createTestDatabase} from './db-setup.mjs';
+
+test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed pagination', {timeout:120000},async()=>{
+ const db=await createTestDatabase();
+ try {
+  const actor='00000000-0000-4000-8000-000000000001';
+  await db.exec(`insert into auth.users(id) values('${actor}');set request.jwt.claim.sub='${actor}';`);
+  await db.exec(`create function public.reject_test_review() returns trigger language plpgsql as $$ begin if new.body='Force rollback after creating the food' then raise exception 'test failure' using errcode='23514';end if;return new;end;$$;create trigger reject_test_review before insert on public.reviews for each row execute function public.reject_test_review();`);
+  const request='00000000-0000-4000-8000-000000000010';
+  const publish=async(id,body,food='Regression dish',restaurant='Regression restaurant')=>(await db.query('select public.publish_food_review($1,$2,$3,$4,$5,$6,$7) as id',[id,food,restaurant,'Test address',15000,body,[]])).rows[0].id;
+  await db.exec('set role authenticated');
+  await assert.rejects(publish(request,'Force rollback after creating the food'),/test failure/);
+  assert.equal((await db.query('select count(*)::int as n from public.foods')).rows[0].n,0);
+  assert.equal((await db.query('select count(*)::int as n from public.restaurants')).rows[0].n,0);
+  const foodId=await publish(request,'A valid review with enough text');
+  assert.equal(await publish(request,'A valid review with enough text'),foodId);
+  assert.equal((await db.query('select count(*)::int as n from public.reviews')).rows[0].n,1);
+  await assert.rejects(publish(request,'Changed input on the same request'),/Оролдлогын мэдээлэл/);
+  await assert.rejects(publish('00000000-0000-4000-8000-000000000011','short'),/талбарууд/);
+  await db.exec("reset role;set request.jwt.claim.sub='';set role anon");
+  await assert.rejects(publish('00000000-0000-4000-8000-000000000012','A valid anonymous review'),/permission denied/);
+  await db.exec(`reset role;set request.jwt.claim.sub='${actor}';`);
+  // More than the default REST row limit. These fixtures never touch production.
+  await db.exec(`insert into auth.users(id) select gen_random_uuid() from generate_series(1,1100);
+    insert into public.food_reactions(food_id,user_id,reaction) select '${foodId}',id,'up' from public.profiles where id<>'${actor}';
+    insert into public.food_tags(food_id,name,emoji) values('${foodId}','One','1'),('${foodId}','Two','2');
+    insert into public.tag_votes(tag_id,user_id) select id,'${actor}' from public.food_tags;
+    insert into public.review_reactions(review_id,user_id,reaction) select r.id,p.id,'down' from public.reviews r cross join public.profiles p where p.id<>'${actor}';
+    insert into public.food_comments(food_id,user_id,body) select '${foodId}','${actor}','Comment '||n from generate_series(1,12) n;
+    insert into public.comment_votes(food_key,target_key,user_id,reaction)
+      select '${foodId}','comment:'||c.id,p.id,case when right(c.body,1) in ('1','3','5','7','9') then 'down' else 'up' end
+      from public.food_comments c cross join lateral (select id from public.profiles order by id limit 11+length(c.body)) p;
+    insert into public.foods(restaurant_id,name,price_min,price_max) select restaurant_id,'Paged dish '||n,case when n%2=0 then 10000 else 25000 end,case when n%2=0 then 10000 else 25000 end from public.foods cross join generate_series(1,30) n where id='${foodId}';
+  `);
+  await db.exec('set role anon');
+  const card=(await db.query('select public.food_card_summary($1) as card',[foodId])).rows[0].card;
+  assert.equal(card.upvotes,1100);
+  assert.equal(card.voter_count,1); // One person voted on two tags.
+  assert.equal(card.featured_reviews.length,9);
+  assert.equal(new Set(card.featured_reviews.map(r=>r.id)).size,9);
+  assert.ok(card.featured_reviews.every(r=>r.id!==card.original_review.id));
+  const reviews=(await db.query('select public.get_food_reviews($1) as rows',[foodId])).rows[0].rows;
+  assert.equal(reviews[0].downvotes,1100);
+  const first=(await db.query('select public.get_food_feed() as page')).rows[0].page;
+  const second=(await db.query('select public.get_food_feed(24,24) as page')).rows[0].page;
+  assert.equal(first.items.length,24);assert.equal(first.hasMore,true);
+  assert.equal(second.items.length,7);assert.equal(second.hasMore,false);
+  assert.equal(new Set([...first.items,...second.items].map(f=>f.id)).size,31);
+  const budget=(await db.query("select public.get_food_feed(p_tab=>'budget') as page")).rows[0].page;
+  assert.ok(budget.items.every(f=>f.price_max>0 && f.price_max<20000));
+  const fallback=(await db.query('select public.get_food_feed(p_lat=>60.17,p_lng=>24.94,p_allow_fallback=>true) as page')).rows[0].page;
+  assert.equal(fallback.showingRecommendations,true);
+  assert.equal(fallback.items[0].id,foodId);
+  await db.exec(`reset role;insert into public.food_comments(food_id,user_id,body) select '${foodId}','${actor}','Additional root '||n from generate_series(1,13)n;
+    insert into public.food_comments(food_id,user_id,parent_key,body) select '${foodId}','${actor}','comment:'||id,'Nested reply' from public.food_comments where food_id='${foodId}' limit 1;
+    insert into public.comment_votes(food_key,target_key,user_id,reaction) select '${foodId}','reply:count-test',id,'up' from public.profiles where id<>'${actor}';set request.jwt.claim.sub='';set role anon;`);
+  const comments1=(await db.query('select public.get_comment_page($1,0,20) as page',[foodId])).rows[0].page;
+  const comments2=(await db.query('select public.get_comment_page($1,20,20) as page',[foodId])).rows[0].page;
+  assert.equal(comments1.items.filter(c=>!c.parent).length,20);assert.equal(comments1.hasMore,true);
+  assert.equal(comments2.items.filter(c=>!c.parent).length,5);assert.equal(comments2.hasMore,false);
+  assert.equal([...comments1.items,...comments2.items].filter(c=>c.body==='Nested reply').length,1);
+  const threadVotes=(await db.query('select public.get_thread_vote_counts($1,$2) as rows',[foodId,['reply:count-test']])).rows[0].rows;
+  assert.equal(threadVotes[0].upvotes,1100);assert.equal(threadVotes[0].selected,null);
+  await assert.rejects(db.query('select public.get_my_review_cards()'),/permission denied/);
+  await db.exec(`reset role;set request.jwt.claim.sub='${actor}';set role authenticated`);
+  const mine=(await db.query('select public.get_my_review_cards() as items')).rows[0].items;
+  assert.equal(mine.length,1);assert.equal(mine[0].downvotes,1100);
+  await db.exec("reset role;set request.jwt.claim.sub='';set role anon");
+  const empty=(await db.query("select public.get_food_feed(p_query=>'no matching food exists') as page")).rows[0].page;
+  assert.equal(empty.items.length,0);assert.equal(empty.hasMore,false);
+ } finally {await db.close();}
+});

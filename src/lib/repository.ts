@@ -1,7 +1,9 @@
-import { isFeaturedReview } from "./food-gallery";
 import { uniqueImages } from "./review-images";
-import type { FeaturedReview, Food, Review } from "../types";
+import type { Food, Review } from "../types";
 import { demoFoods } from "../data/demo";
+import { discoveryFoods, walkingMinutes } from "./discovery";
+import { publishWithImages } from "./publication";
+import type { PublicationInput } from "./publication";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 export type FoodTag = { id: string; foodId: string; name: string; emoji: string; votes: number; voted: boolean };
@@ -27,7 +29,7 @@ function mapFood(row: any): Food {
 
 export type FoodSocialStats = { voterCount: number; shareCount: number };
 export async function loadFoodSocialStats(ids: string[]): Promise<Record<string, FoodSocialStats>> {
-  const realIds = ids.filter(id => !id.startsWith("sample-"));
+  const realIds = ids.filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
   if (!supabase || !realIds.length) return {};
   const { data, error } = await supabase.rpc("get_food_social_stats", { p_food_ids: realIds });
   if (error) throw error;
@@ -40,70 +42,57 @@ export async function recordFoodShare(foodId: string, eventId: string, channel: 
   return Number(data);
 }
 
-export async function loadFoods(): Promise<Food[]> {
-  if (!isSupabaseConfigured || !supabase) return demoFoods;
-  const { data, error } = await supabase.from("foods")
-    .select("*, restaurants(*), food_reactions(reaction), reviews(count), food_comments(count), original_reviews:reviews(id, body, image_url, image_urls, created_at, profiles(display_name, avatar_url), review_reactions(reaction), review_replies(id, body, created_at, profiles(display_name, avatar_url))), gallery_comments:food_comments(id, body, image_url, created_at, profiles(display_name, avatar_url))")
-    .eq("active", true).eq("original_reviews.status", "published")
-    .order("created_at", { ascending: true, referencedTable: "original_reviews" })
-    .order("created_at", { ascending: false });
-  if (error || !data) return demoFoods;
-  const foodIds = data.map(row => row.id);
-  const [stats, commentVotes] = await Promise.all([
-    loadFoodSocialStats(foodIds).catch(() => ({} as Record<string, FoodSocialStats>)),
-    foodIds.length ? supabase.from("comment_votes").select("food_key,target_key,reaction").in("food_key", foodIds) : Promise.resolve({ data: [] }),
-  ]);
-  const voteCounts = new Map<string, number>();
-  for (const vote of commentVotes.data ?? []) {
-    const key = `${vote.food_key}:${vote.target_key}:${vote.reaction}`;
-    voteCounts.set(key, (voteCounts.get(key) ?? 0) + 1);
+const demoEnabled = import.meta.env.DEV && !isSupabaseConfigured;
+export type FoodPageOptions = { offset?: number; limit?: number; tab?: "nearby" | "budget"; latitude?: number; longitude?: number; query?: string; maxPrice?: number; maxMinutes?: number; city?: string; allowFallback?: boolean };
+export type FoodPage = { items: Food[]; hasMore: boolean; nextOffset: number; showingRecommendations: boolean };
+function mapCard(row: any): Food {
+  return { ...mapFood(row), upvotes: Number(row.upvotes), downvotes: Number(row.downvotes),
+    commentCount: Number(row.comment_count), shareCount: Number(row.share_count), tagVoterCount: Number(row.voter_count),
+    photos: uniqueImages([row.image_url, ...(row.original_review?.images ?? [])]),
+    originalReview: row.original_review ?? undefined, featuredReviews: row.featured_reviews ?? [] };
+}
+export async function loadFoodPage(options: FoodPageOptions = {}): Promise<FoodPage> {
+  const offset = options.offset ?? 0; const limit = options.limit ?? 24;
+  if (demoEnabled) {
+    const location = options.latitude == null || options.longitude == null ? null : { label: "", latitude: options.latitude, longitude: options.longitude };
+    const query = options.query?.trim().toLowerCase();
+    const candidates = demoFoods.filter(food => (!query || `${food.name} ${food.restaurant} ${food.category} ${food.city}`.toLowerCase().includes(query))
+      && (options.maxPrice == null || food.priceMin <= options.maxPrice)
+      && (options.maxMinutes == null || (walkingMinutes(food, location) ?? 0) <= options.maxMinutes));
+    let matches = discoveryFoods(candidates, options.tab ?? "nearby", location);
+    const fallback = Boolean(options.allowFallback && !matches.length);
+    if (fallback) matches = [...demoFoods].sort((a,b) => (b.upvotes ?? 0)-(a.upvotes ?? 0));
+    return { items: matches.slice(offset,offset+limit), hasMore: offset+limit<matches.length, nextOffset: offset+Math.min(limit,Math.max(0,matches.length-offset)), showingRecommendations: fallback };
   }
-  const excerpt = (row: any, id: string, upvotes: number, downvotes: number): FeaturedReview => ({
-    id, body: row.body ?? "", displayName: row.profiles?.display_name || "Хэрэглэгч",
-    avatarUrl: row.profiles?.avatar_url, createdAt: row.created_at,
-    images: uniqueImages([row.image_url, ...(row.image_urls ?? [])]), upvotes, downvotes,
-  });
-  return data.map((row: any) => ({
-    ...mapFood(row),
-    photos: uniqueImages([row.image_url, row.original_reviews?.[0]?.image_url, ...(row.original_reviews?.[0]?.image_urls ?? [])]),
-    featuredReviews: [
-      ...(row.original_reviews ?? []).flatMap((review: any) => [
-        excerpt(review, `review:${review.id}`, review.review_reactions?.filter((vote: any) => vote.reaction === "up").length ?? 0, review.review_reactions?.filter((vote: any) => vote.reaction === "down").length ?? 0),
-        ...(review.review_replies ?? []).map((reply: any) => excerpt(reply, `reply:${reply.id}`, voteCounts.get(`${row.id}:reply:${reply.id}:up`) ?? 0, voteCounts.get(`${row.id}:reply:${reply.id}:down`) ?? 0)),
-      ]),
-      ...(row.gallery_comments ?? []).map((comment: any) => excerpt(comment, `comment:${comment.id}`, voteCounts.get(`${row.id}:comment:${comment.id}:up`) ?? 0, voteCounts.get(`${row.id}:comment:${comment.id}:down`) ?? 0)),
-    ].filter(isFeaturedReview),
-    originalReview: row.original_reviews?.[0] ? {
-      id: `review:${row.original_reviews[0].id}`,
-      body: row.original_reviews[0].body ?? "",
-      displayName: row.original_reviews[0].profiles?.display_name || "Хэрэглэгч",
-      avatarUrl: row.original_reviews[0].profiles?.avatar_url,
-      createdAt: row.original_reviews[0].created_at,
-    } : undefined,
-    shareCount: stats[row.id]?.shareCount,
-    tagVoterCount: stats[row.id]?.voterCount,
-    upvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
-    downvotes: row.food_reactions?.filter((reaction: any) => reaction.reaction === "down").length ?? 0,
-    commentCount: (row.reviews?.[0]?.count ?? 0) + (row.food_comments?.[0]?.count ?? 0),
-  }));
+  if (!supabase) throw new Error("Сайттай холбогдож чадсангүй. Дахин оролдоно уу.");
+  const { data, error } = await supabase.rpc("get_food_feed", { p_offset: offset,p_limit: limit,p_tab: options.tab ?? "nearby",p_lat: options.latitude ?? null,p_lng: options.longitude ?? null,p_query: options.query ?? "",p_max_price: options.maxPrice ?? null,p_max_minutes: options.maxMinutes ?? null,p_city: options.city ?? "",p_allow_fallback: options.allowFallback ?? false });
+  if (error || !data) throw error ?? new Error("Хоолны жагсаалт ирсэнгүй.");
+  return { items: data.items.map(mapCard),hasMore: data.hasMore,nextOffset: data.nextOffset,showingRecommendations: data.showingRecommendations };
+}
+export async function loadFoodCards(ids: string[]): Promise<Food[]> {
+  if (demoEnabled) return demoFoods.filter(food => ids.includes(food.id));
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const result: Food[] = [];
+  const unique = [...new Set(ids.filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))];
+  for (let index=0; index<unique.length; index+=50) {
+    const { data,error } = await supabase.rpc("get_food_cards",{p_food_ids:unique.slice(index,index+50)});
+    if (error) throw error;
+    result.push(...(data ?? []).map(mapCard));
+  }
+  return result;
 }
 
 export async function loadTags(foodId: string, userId?: string): Promise<FoodTag[]> {
-  if (!isSupabaseConfigured || !supabase || foodId.startsWith("sample-")) return [];
-  const { data, error } = await supabase.from("food_tags").select("id, food_id, name, emoji, tag_votes(user_id)").eq("food_id", foodId).order("created_at", { ascending: true });
-  if (error || !data) return [];
-  return data.map((row: any) => ({
-    id: row.id,
-    foodId: row.food_id,
-    name: row.name,
-    emoji: row.emoji ?? "✨",
-    votes: row.tag_votes?.length ?? 0,
-    voted: Boolean(userId && row.tag_votes?.some((vote: any) => vote.user_id === userId)),
-  }));
+  if (demoEnabled || foodId.startsWith("sample-")) return [];
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  void userId;
+  const { data,error } = await supabase.rpc("get_food_tags",{p_food_id:foodId});
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function loadReviews(foodId: string): Promise<Review[]> {
-  if (foodId === "sample-chicken") {
+  if (demoEnabled && foodId === "sample-chicken") {
     const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     const body = "Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа.";
     return [{
@@ -112,24 +101,11 @@ export async function loadReviews(foodId: string): Promise<Review[]> {
       replies: [{ id: "sample-reply-kfc", userId: "sample-user", displayName: "Шүүмжлэгч #1234", body, createdAt }],
     }];
   }
-  if (!isSupabaseConfigured || !supabase || foodId.startsWith("sample-")) return [];
-  const { data, error } = await supabase.from("reviews").select("*, profiles(display_name, avatar_url), review_reactions(reaction), review_replies(id,user_id,body,created_at,profiles(display_name))").eq("food_id", foodId).eq("status", "published").order("created_at", { ascending: false });
-  if (error || !data) return [];
-  return data.map((row: any) => ({
-    id: row.id,
-    foodId: row.food_id,
-    userId: row.user_id,
-    displayName: row.profiles?.display_name || "Хэрэглэгч",
-    avatarUrl: row.profiles?.avatar_url,
-    label: row.label ?? "",
-    body: row.body ?? "",
-    imageUrl: row.image_url,
-    imageUrls: uniqueImages([row.image_url, ...(row.image_urls ?? [])]),
-    createdAt: row.created_at,
-    upvotes: row.review_reactions?.filter((reaction: any) => reaction.reaction === "up").length ?? 0,
-    downvotes: row.review_reactions?.filter((reaction: any) => reaction.reaction === "down").length ?? 0,
-    replies: (row.review_replies ?? []).map((reply: any) => ({ id: reply.id, userId: reply.user_id, displayName: reply.profiles?.display_name || "Хэрэглэгч", body: reply.body, createdAt: reply.created_at })),
-  }));
+  if (demoEnabled || foodId.startsWith("sample-")) return [];
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const {data,error} = await supabase.rpc("get_food_reviews",{p_food_id:foodId});
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function castTagVote(tagId: string, userId: string) {
@@ -150,18 +126,28 @@ export async function createFoodTag(foodId: string, name: string, emoji: string,
   return { error: vote.error };
 }
 
-export async function saveReview(input: { foodId: string; restaurantId: string; userId: string; label: string; body: string; paidPrice: number; imageUrl?: string | null; imageUrls?: string[] }) {
-  if (!supabase) return { error: new Error("Холболт тохируулаагүй байна.") };
-  return supabase.from("reviews").upsert({
-    food_id: input.foodId,
-    restaurant_id: input.restaurantId,
-    user_id: input.userId,
-    label: input.label,
-    body: input.body.trim(),
-    price_paid: input.paidPrice,
-    image_url: input.imageUrls?.[0] ?? input.imageUrl ?? null,
-    image_urls: input.imageUrls ?? (input.imageUrl ? [input.imageUrl] : []),
-  }, { onConflict: "food_id,user_id" });
+const pendingPublications = new Map<string, any>();
+function rememberPublication(key: string, value?: any) {
+  if (value) pendingPublications.set(key,value); else pendingPublications.delete(key);
+  try { sessionStorage.setItem("oroi:publication-attempts",JSON.stringify([...pendingPublications])); } catch { /* In-memory retry remains available. */ }
+}
+try { for (const [key,value] of JSON.parse(sessionStorage.getItem("oroi:publication-attempts") ?? "[]")) pendingPublications.set(key,value); } catch { /* Ignore damaged retry metadata. */ }
+export async function publishReview(input: PublicationInput, files: File[], userId: string, onProgress: (text: string) => void): Promise<string> {
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const client = supabase;
+  return publishWithImages(input,files,userId,{
+    createId:()=>crypto.randomUUID(),read:key=>pendingPublications.get(key),write:rememberPublication,
+    upload:async(file,path)=>{
+      const {error} = await client.storage.from("review-images").upload(path,file,{upsert:false,contentType:file.type});
+      if (error && String((error as any).statusCode)!=="409" && !error.message.includes("already exists")) throw error;
+      return {path,url:client.storage.from("review-images").getPublicUrl(path).data.publicUrl};
+    },
+    cleanup:async paths=>{const {error}=await client.storage.from("review-images").remove(paths);if(error)throw error;},
+    publish:async(draft,requestId,urls)=>{
+      const {data,error}=await client.rpc("publish_food_review",{p_request_id:requestId,p_food_name:draft.foodName,p_restaurant_name:draft.restaurant,p_address:draft.address,p_price:draft.price,p_body:draft.body,p_image_urls:urls,p_food_id:draft.foodId ?? null,p_restaurant_id:draft.restaurantId ?? null});
+      if(error)throw error;if(!data)throw new Error("Хадгалсан хариу ирсэнгүй.");return data;
+    },
+  },onProgress);
 }
 
 export async function voteOnReview(reviewId: string, userId: string, reaction: "up" | "down") {
@@ -253,12 +239,12 @@ function commentFoodColumn(foodId: string) {
 }
 
 const commentFields = "id, parent_key, body, image_url, created_at, profiles!inner(display_name)";
-export async function loadFoodComments(foodId: string) {
-  if (!supabase) return [];
-  const { data, error } = await supabase.from("food_comments").select(commentFields)
-    .eq(commentFoodColumn(foodId), foodId).order("created_at", { ascending: false });
-  if (error) throw error;
-  return data.map(mapComment);
+export type FoodComment = { id: string; parent: string | null; body: string; image: string | null; name: string; createdAt: string };
+export type CommentPage = { items: FoodComment[];hasMore:boolean;nextOffset:number };
+export async function loadFoodComments(foodId: string,offset=0): Promise<CommentPage> {
+  if (!supabase) return {items:[],hasMore:false,nextOffset:0};
+  const {data,error}=await supabase.rpc("get_comment_page",{p_food_key:foodId,p_offset:offset,p_limit:20});
+  if(error)throw error;return data;
 }
 
 function mapComment(row: any) {
@@ -282,11 +268,11 @@ export async function postFoodComment(foodId: string, userId: string, body: stri
 
 export type CommentVote = { target_key: string; user_id: string; reaction: "up" | "down" };
 
-export async function loadCommentVotes(foodId: string): Promise<CommentVote[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase.from("comment_votes").select("target_key,user_id,reaction").eq("food_key", foodId);
-  if (error) throw error;
-  return data;
+export type DiscussionVoteCount = { target_key: string; upvotes: number; downvotes: number; selected: "up" | "down" | null };
+export async function loadCommentVotes(foodId: string,keys: string[]): Promise<DiscussionVoteCount[]> {
+  if (!supabase || !keys.length) return [];
+  const {data,error}=await supabase.rpc("get_thread_vote_counts",{p_food_key:foodId,p_target_keys:keys});
+  if(error)throw error;return data ?? [];
 }
 
 export async function saveCommentVote(foodId: string, vote: CommentVote) {
@@ -297,19 +283,10 @@ export async function saveCommentVote(foodId: string, vote: CommentVote) {
 }
 
 export async function loadMyReviews(userId: string): Promise<{ id: string; foodId: string; foodName: string; restaurant: string; body: string; imageUrl: string | null; createdAt: string; upvotes: number; downvotes: number; commentCount: number; shareCount: number | null }[]> {
-  if (!supabase) throw new Error("Supabase тохируулаагүй байна.");
-  const { data, error } = await supabase.from("reviews")
-    .select("id, food_id, body, image_url, created_at, foods(name), restaurants(name), review_reactions(reaction), review_replies(count)")
-    .eq("user_id", userId).order("created_at", { ascending: false });
-  if (error) throw error;
-  const { data: shares, error: shareError } = await supabase.from("review_shares").select("review_id").in("review_id", (data ?? []).map(row => row.id));
-  return (data ?? []).map((row: any) => ({ id: row.id, foodId: row.food_id,
-    foodName: row.foods?.name ?? "Хоол", restaurant: row.restaurants?.name ?? "Хоолны газар",
-    body: row.body ?? "", imageUrl: row.image_url, createdAt: row.created_at,
-    upvotes: row.review_reactions?.filter((vote: any) => vote.reaction === "up").length ?? 0,
-    downvotes: row.review_reactions?.filter((vote: any) => vote.reaction === "down").length ?? 0,
-    commentCount: row.review_replies?.[0]?.count ?? 0,
-    shareCount: shareError ? null : (shares ?? []).filter(share => share.review_id === row.id).length }));
+  void userId;
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const {data,error}=await supabase.rpc("get_my_review_cards");
+  if(error)throw error;return data ?? [];
 }
 
 export async function deleteFoodWithReviews(reviewId: string) {

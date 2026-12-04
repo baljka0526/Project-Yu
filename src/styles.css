@@ -746,3 +746,9 @@ a { color: inherit; }
 .review-actions button[aria-pressed="true"] .vote-icon { color: var(--coral); }
 .food-card-reactions button[aria-pressed="true"] .vote-icon path,
 .review-actions button[aria-pressed="true"] .vote-icon path { fill: currentColor; }
+
+.feed-message, .feed-loading { padding: 24px 16px; background: var(--white); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.feed-message p { margin: 0 0 12px; }
+.feed-message button, .feed-pagination button { min-height: 44px; padding: 10px 20px; border: 0; font-size: 14px; }
+.feed-loading { min-height: 180px; display: grid; place-items: center; color: var(--muted); }
+.feed-pagination { display: flex; justify-content: center; margin-top: 24px; }
