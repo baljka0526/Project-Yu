@@ -67,9 +67,17 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   assert.equal(first.items.length,24);assert.equal(first.hasMore,true);
   assert.equal(second.items.length,8);assert.equal(second.hasMore,false);
   assert.equal(new Set([...first.items,...second.items].map(f=>f.id)).size,32);
-  const budget=(await db.query("select public.get_food_feed(p_tab=>'budget') as page")).rows[0].page;
-  assert.ok(budget.items.every(f=>f.price_max>0 && f.price_max<20000));
-  const fallback=(await db.query('select public.get_food_feed(p_lat=>60.17,p_lng=>24.94,p_allow_fallback=>true) as page')).rows[0].page;
+  const all=(await db.query("select public.get_food_feed(p_tab=>'all',p_limit=>50) as page")).rows[0].page;
+  const budget=(await db.query("select public.get_food_feed(p_tab=>'budget',p_limit=>50) as page")).rows[0].page;
+  const nearby=(await db.query("select public.get_food_feed(p_tab=>'nearby',p_lat=>47.9185,p_lng=>106.9175,p_limit=>50) as page")).rows[0].page;
+  assert.equal(all.items.length,32);assert.equal(budget.items.length,32);assert.equal(nearby.items.length,32);
+  assert.equal(all.items[0].id,foodId);
+  assert.equal(budget.items[0].price_max,10000);
+  assert.equal(budget.items.at(-1).price_max,25000);
+  assert.equal(nearby.items[0].id,foodId);
+  const searched=(await db.query("select public.get_food_feed(p_tab=>'budget',p_query=>'Paged dish',p_limit=>50) as page")).rows[0].page;
+  assert.equal(searched.items.length,30);
+  const fallback=(await db.query("select public.get_food_feed(p_tab=>'budget',p_query=>'No dish matches this search',p_allow_fallback=>true) as page")).rows[0].page;
   assert.equal(fallback.showingRecommendations,true);
   assert.equal(fallback.items[0].id,foodId);
   await db.exec(`reset role;insert into public.food_comments(food_id,user_id,body) select '${foodId}','${actor}','Additional root '||n from generate_series(1,13)n;
@@ -89,5 +97,13 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   await db.exec("reset role;set request.jwt.claim.sub='';set role anon");
   const empty=(await db.query("select public.get_food_feed(p_query=>'no matching food exists') as page")).rows[0].page;
   assert.equal(empty.items.length,0);assert.equal(empty.hasMore,false);
+  await db.exec("reset role; insert into public.restaurants(name,address,city,latitude,longitude) values('Far place','Far address','Улаанбаатар',48.1,107.1)");
+  const far=(await db.query("insert into public.foods(restaurant_id,name,price_min,price_max) select id,'Far dish',5000,5000 from public.restaurants where name='Far place' returning id")).rows[0].id;
+  await db.exec(`insert into public.food_reactions(food_id,user_id,reaction) select '${far}',id,'up' from public.profiles; set role anon`);
+  const rated=(await db.query("select public.get_food_feed(p_tab=>'all',p_limit=>50) as page")).rows[0].page;
+  const local=(await db.query("select public.get_food_feed(p_tab=>'nearby',p_lat=>47.9185,p_lng=>106.9175,p_limit=>50) as page")).rows[0].page;
+  assert.equal(rated.items[0].id,far);
+  assert.equal(local.items[0].id,foodId);
+  assert.ok(local.items.some(food=>food.id===far));
  } finally {await db.close();}
 });

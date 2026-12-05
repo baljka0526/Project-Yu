@@ -1,7 +1,7 @@
 import type { Food, UserLocation } from "../types";
 import type { MapLocation } from "./map-location";
 
-export type DiscoveryTab = "nearby" | "budget";
+export type DiscoveryTab = "all" | "nearby" | "budget";
 export const nearbyWalkingMinutes = 15;
 const budgetLimit = 20000;
 
@@ -28,11 +28,25 @@ export function walkingMinutes(food: Food, location: UserLocation | null) {
 }
 
 export function discoveryFoods(foods: Food[], tab: DiscoveryTab, location: UserLocation | null) {
-  if (tab === "nearby" && (location?.latitude == null || location.longitude == null)) return [...foods];
-  const eligible = foods.filter((food) => {
-    if (tab === "budget") return food.priceMax > 0 && food.priceMax < budgetLimit;
+  const nearbyRank = (food: Food) => {
     const minutes = walkingMinutes(food, location);
-    return minutes !== null && minutes <= nearbyWalkingMinutes;
+    if (minutes === null) return 4;
+    if (minutes <= 5) return 0;
+    if (minutes <= nearbyWalkingMinutes) return 1;
+    return minutes <= 30 ? 2 : 3;
+  };
+  const budgetRank = (food: Food) => food.priceMax <= 0 ? 2 : food.priceMax < budgetLimit ? 0 : 1;
+  return [...foods].sort((a, b) => {
+    if (tab === "nearby" && location?.latitude != null && location.longitude != null) {
+      const byDistance = nearbyRank(a) - nearbyRank(b);
+      if (byDistance) return byDistance;
+    }
+    if (tab === "budget") {
+      const byBudget = budgetRank(a) - budgetRank(b) || (a.priceMax > 0 && b.priceMax > 0 ? a.priceMax - b.priceMax : 0);
+      if (byBudget) return byBudget;
+    }
+    return (b.upvotes ?? 0) - (a.upvotes ?? 0)
+      || (tab === "nearby" ? (walkingMinutes(a, location) ?? Infinity) - (walkingMinutes(b, location) ?? Infinity) : 0)
+      || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.id.localeCompare(b.id);
   });
-  return eligible.sort((a, b) => (b.upvotes ?? 0) - (a.upvotes ?? 0));
 }

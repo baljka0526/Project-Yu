@@ -10,7 +10,7 @@ import { formatCompactCount } from "./lib/counts";
 import { ShareDialog } from "./ShareDialog";
 import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
-import { distanceKm, nearbyWalkingMinutes, walkingMinutes } from "./lib/discovery";
+import { distanceKm, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
 import { loadFoodPage, loadFoodCards, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
 import type { FoodPageOptions, RestaurantSuggestion, DiscussionVoteCount, FoodComment, FoodTag } from "./lib/repository";
@@ -61,6 +61,7 @@ function formatPriceWhileTyping(input: HTMLInputElement) {
 }
 
 const discoveryTabs = [
+  { id: "all", label: "Бүгд" },
   { id: "nearby", label: "Надтай ойр" },
   { id: "budget", label: "Санхүүд хэмнэлттэй" },
 ] as const;
@@ -125,9 +126,9 @@ export default function App() {
     } catch { return null; }
   });
   const [query, setQuery] = useState("");
-  const [maxPrice, setMaxPrice] = useState(40000);
-  const [maxDistance, setMaxDistance] = useState(nearbyWalkingMinutes);
-  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("nearby");
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
+  const [maxDistance, setMaxDistance] = useState<number | null>(null);
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("all");
   const [isLocating, setIsLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
@@ -195,8 +196,8 @@ export default function App() {
   }, []);
 
   const feedOptions = useMemo<FoodPageOptions>(() => ({
-    tab: discoveryTab,latitude: location?.latitude,longitude: location?.longitude,allowFallback: route.screen === "home",
-    ...(route.screen === "results" ? {query,maxPrice,maxMinutes:maxDistance,city:location?.latitude == null ? location?.label.split(",").at(-1)?.trim() : undefined} : {}),
+    tab: discoveryTab,latitude: location?.latitude,longitude: location?.longitude,allowFallback: true,
+    ...(route.screen === "results" ? {query,maxPrice,maxMinutes:maxDistance} : {}),
   }),[discoveryTab,location,route.screen,query,maxPrice,maxDistance]);
   useEffect(() => {
     if (route.screen !== "home" && route.screen !== "results") return;
@@ -579,7 +580,7 @@ export default function App() {
 
   const renderDiscoveryList = () => (
     <>
-      <div className="discovery-tabs" role="tablist" aria-label="Хоолны жагсаалт">
+      <div className="discovery-tabs" role="tablist" aria-label="Хоол эрэмбэлэх">
         {discoveryTabs.map(({ id, label }) => (
           <button
             key={id}
@@ -593,10 +594,14 @@ export default function App() {
             onKeyDown={(event) => {
               let next: DiscoveryTab;
               switch (event.key) {
-                case "Home": next = "nearby"; break;
+                case "Home": next = "all"; break;
                 case "End": next = "budget"; break;
                 case "ArrowLeft":
-                case "ArrowRight": next = id === "nearby" ? "budget" : "nearby"; break;
+                case "ArrowRight": {
+                  const direction = event.key === "ArrowRight" ? 1 : -1;
+                  next = discoveryTabs[(discoveryTabs.findIndex(tab => tab.id === id) + direction + discoveryTabs.length) % discoveryTabs.length].id;
+                  break;
+                }
                 default: return;
               }
               event.preventDefault();
@@ -613,18 +618,14 @@ export default function App() {
             <button className="text-action" disabled={isLocating} onClick={askLocation}>Байршлаа ашиглах</button>
           </div>
         )}
-        {showingRecommendations && <p className="discovery-notice" role="status">{discoveryTab === "nearby"
-          ? `${nearbyWalkingMinutes} минут алхах зайд хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна.`
-          : "₮20,000-аас доош үнэтэй хоол олдсонгүй. Бусад өндөр үнэлгээтэй хоолнуудаас санал болгож байна."}</p>}
+        {showingRecommendations && <p className="discovery-notice" role="status">Хайлтын нөхцөлд тохирох хоол олдсонгүй. Өндөр үнэлгээтэй хоолнуудаас санал болгож байна.</p>}
         {feedState.error && <div className="feed-message" role="alert"><p>{feedState.error}</p><button className="secondary-button" type="button" onClick={()=>feedState.hasMore ? void loadMoreFoods() : setFeedRetry(value=>value+1)}>Дахин оролдох</button></div>}
         {feedState.loading ? <div className="feed-loading" role="status" aria-live="polite">Хоолнуудыг ачаалж байна…</div> : visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
             {visibleFoods.map((food) => <FoodCard key={food.id} selected={foodSelections[food.id]} busy={reactionBusy} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} />)}
           </div>
         ) : (
-          !feedState.error && <p className="discovery-notice" role="status">{discoveryTab === "nearby"
-            ? `${nearbyWalkingMinutes} минут алхах зайд хоол олдсонгүй.`
-            : "₮20,000-аас доош үнэтэй хоол олдсонгүй."}</p>
+          !feedState.error && <p className="discovery-notice" role="status">Одоогоор харуулах хоол алга.</p>
         )}
         {!feedState.loading && feedState.hasMore && <div className="feed-pagination"><button type="button" className="secondary-button" disabled={feedState.loadingMore} onClick={()=>void loadMoreFoods()}>{feedState.loadingMore ? "Ачаалж байна…" : "Цааш үзэх"}</button></div>}
       </div>
@@ -674,8 +675,8 @@ export default function App() {
         <section className="search-heading"><p className="breadcrumb">Хайлт &gt; Шүүлтүүр</p><h1>Ямар хоол хайж байна?</h1></section>
         <label className="search-box"><Icon name="search" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Гоё тахиа ч юм уу..." /></label>
         <div className="filter-panel">
-          <div className="filter-group"><h2>Үнэ</h2><div className="filter-options"><button className={maxPrice >= 50000 ? "selected" : ""} onClick={() => setMaxPrice(50000)}>Хамаагүй</button><button className={maxPrice === 20000 ? "selected" : ""} onClick={() => setMaxPrice(20000)}>₮20,000 хүртэл</button><button className={maxPrice === 40000 ? "selected" : ""} onClick={() => setMaxPrice(40000)}>+₮20,000</button></div></div>
-          <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button className={maxDistance >= 900 ? "selected" : ""} onClick={() => setMaxDistance(999)}>Хамаагүй</button><button className={maxDistance === 5 ? "selected" : ""} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button className={maxDistance === 15 ? "selected" : ""} onClick={() => setMaxDistance(15)}>15 мин алхах</button><button className={maxDistance === 30 ? "selected" : ""} onClick={() => setMaxDistance(30)}>+15 мин алхах</button></div></div>
+          <div className="filter-group"><h2>Үнэ</h2><div className="filter-options"><button className={maxPrice === null ? "selected" : ""} onClick={() => setMaxPrice(null)}>Хамаагүй</button><button className={maxPrice === 20000 ? "selected" : ""} onClick={() => setMaxPrice(20000)}>₮20,000 хүртэл</button><button className={maxPrice === 40000 ? "selected" : ""} onClick={() => setMaxPrice(40000)}>₮40,000 хүртэл</button></div></div>
+          <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button className={maxDistance === null ? "selected" : ""} onClick={() => setMaxDistance(null)}>Хамаагүй</button><button className={maxDistance === 5 ? "selected" : ""} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button className={maxDistance === 15 ? "selected" : ""} onClick={() => setMaxDistance(15)}>15 мин алхах</button><button className={maxDistance === 30 ? "selected" : ""} onClick={() => setMaxDistance(30)}>+15 мин алхах</button></div></div>
           <button className="primary-button full-button" onClick={() => navigate("/results")}>Хайх</button>
         </div>
       </main>}

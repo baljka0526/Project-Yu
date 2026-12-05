@@ -43,7 +43,7 @@ export async function recordFoodShare(foodId: string, eventId: string, channel: 
 }
 
 const demoEnabled = import.meta.env.DEV && !isSupabaseConfigured;
-export type FoodPageOptions = { offset?: number; limit?: number; tab?: "nearby" | "budget"; latitude?: number; longitude?: number; query?: string; maxPrice?: number; maxMinutes?: number; city?: string; allowFallback?: boolean };
+export type FoodPageOptions = { offset?: number; limit?: number; tab?: "all" | "nearby" | "budget"; latitude?: number; longitude?: number; query?: string; maxPrice?: number | null; maxMinutes?: number | null; city?: string; allowFallback?: boolean };
 export type FoodPage = { items: Food[]; hasMore: boolean; nextOffset: number; showingRecommendations: boolean };
 function mapCard(row: any): Food {
   return { ...mapFood(row), upvotes: Number(row.upvotes), downvotes: Number(row.downvotes),
@@ -59,13 +59,13 @@ export async function loadFoodPage(options: FoodPageOptions = {}): Promise<FoodP
     const candidates = demoFoods.filter(food => (!query || `${food.name} ${food.restaurant} ${food.category} ${food.city}`.toLowerCase().includes(query))
       && (options.maxPrice == null || food.priceMin <= options.maxPrice)
       && (options.maxMinutes == null || (walkingMinutes(food, location) ?? 0) <= options.maxMinutes));
-    let matches = discoveryFoods(candidates, options.tab ?? "nearby", location);
+    let matches = discoveryFoods(candidates, options.tab ?? "all", location);
     const fallback = Boolean(options.allowFallback && !matches.length);
     if (fallback) matches = [...demoFoods].sort((a,b) => (b.upvotes ?? 0)-(a.upvotes ?? 0));
     return { items: matches.slice(offset,offset+limit), hasMore: offset+limit<matches.length, nextOffset: offset+Math.min(limit,Math.max(0,matches.length-offset)), showingRecommendations: fallback };
   }
   if (!supabase) throw new Error("Сайттай холбогдож чадсангүй. Дахин оролдоно уу.");
-  const { data, error } = await supabase.rpc("get_food_feed", { p_offset: offset,p_limit: limit,p_tab: options.tab ?? "nearby",p_lat: options.latitude ?? null,p_lng: options.longitude ?? null,p_query: options.query ?? "",p_max_price: options.maxPrice ?? null,p_max_minutes: options.maxMinutes ?? null,p_city: options.city ?? "",p_allow_fallback: options.allowFallback ?? false });
+  const { data, error } = await supabase.rpc("get_food_feed", { p_offset: offset,p_limit: limit,p_tab: options.tab ?? "all",p_lat: options.latitude ?? null,p_lng: options.longitude ?? null,p_query: options.query ?? "",p_max_price: options.maxPrice ?? null,p_max_minutes: options.maxMinutes ?? null,p_city: options.city ?? "",p_allow_fallback: options.allowFallback ?? false });
   if (error || !data) throw error ?? new Error("Хоолны жагсаалт ирсэнгүй.");
   return { items: data.items.map(mapCard),hasMore: data.hasMore,nextOffset: data.nextOffset,showingRecommendations: data.showingRecommendations };
 }
