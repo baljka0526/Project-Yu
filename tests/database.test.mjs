@@ -31,6 +31,10 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   ]);
   assert.equal((await db.query('select public.food_card_summary($1) as card',[mapped])).rows[0].card.address_description,'Гол хаалганы урд тал');
   assert.equal((await db.query("select address from public.restaurants where name='Regression restaurant'")).rows[0].address,'СБД 5-р хороо, Хүүхдийн 100');
+  await assert.rejects(db.query('select public.set_restaurant_coordinates_from_review($1,$2,$3,$4,$5)',[
+    mapped,'00000000-0000-4000-8000-000000000023',null,null,'Хуурамч хаяг'
+  ]),/Байршил нэмэх эрхгүй/);
+  assert.equal((await db.query('select public.food_card_summary($1) as card',[mapped])).rows[0].card.address_description,'Гол хаалганы урд тал');
 
   await assert.rejects(publish(request,'Changed input on the same request'),/Оролдлогын мэдээлэл/);
   await assert.rejects(publish('00000000-0000-4000-8000-000000000011','short'),/талбарууд/);
