@@ -74,7 +74,14 @@ function isRecentLocation(location: UserLocation | null) {
 
 function walkingLabel(food: Food, location: UserLocation | null) {
   const minutes = walkingMinutes(food, location);
-  return minutes === null ? "Байршил" : `${minutes} мин (Алхаад)`;
+  return minutes === null ? "Байршил" : `Байршил (Алхвал ${minutes} минут)`;
+}
+
+function foodMapsUrl(food: Food) {
+  const query = food.latitude != null && food.longitude != null
+    ? `${food.latitude},${food.longitude}`
+    : [food.restaurant.replace(" · Жишээ мэдээлэл", ""), food.address || food.city].filter(Boolean).join(" ");
+  return googleMapsSearchUrl(query);
 }
 
 function useNavigation() {
@@ -174,9 +181,6 @@ export default function App() {
 
   const activeFood = (detailFood?.id === route.foodId ? detailFood : null) ?? foods.find((food) => food.id === route.foodId) ?? null;
   const reviewMapPoint = parseGoogleMapsLocation(mapsUrl) ?? (activeFood?.latitude != null && activeFood.longitude != null ? { latitude: activeFood.latitude, longitude: activeFood.longitude } : null);
-  useEffect(() => {
-    if (!reviewDraft && activeFood?.address) setReviewAddress(activeFood.address);
-  }, [activeFood?.id, reviewDraft?.address]);
   const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
     .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
   const detailSlides = activeFood ? foodGallerySlides({ ...activeFood,
@@ -711,7 +715,7 @@ export default function App() {
               ))}
             </div>
           </section>
-          <section className="detail-location"><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></section>
+          <a className="detail-location location-link" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label={`${activeFood.address || activeFood.city || activeFood.restaurant} — Google Maps дээр харах`}><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></a>
           <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 0}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {activeFood.commentCount ?? 0}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
@@ -740,7 +744,7 @@ export default function App() {
           <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
-            onSelect={(restaurant) => { setReviewAddress(restaurant.address || restaurant.city || ""); setReviewErrors(current => ({ ...current, restaurant: "", address: "" })); }} />
+            onSelect={() => { setReviewErrors(current => ({ ...current, restaurant: "" })); }} />
           <Field label="Хоолны үнэ" errorId="price-error" error={reviewErrors.price}><div className="price-input"><span aria-hidden="true">₮</span><input name="price" type="text" inputMode="numeric" autoComplete="off" required
             defaultValue={formatPriceInput(reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : ""))}
             onInput={event => formatPriceWhileTyping(event.currentTarget)}
@@ -750,8 +754,6 @@ export default function App() {
             <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
               setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
               setManualLocation(!place || !(place.address || place.city));
-              setReviewAddress(place ? place.address || place.city || "" : "");
-              setReviewErrors(current => ({ ...current, address: "" }));
             }} /></Suspense>
             {reviewMapPoint && <p className="helper-copy map-selected-point">Сонгосон цэг: {reviewMapPoint.latitude.toFixed(5)}, {reviewMapPoint.longitude.toFixed(5)}</p>}
             <Field label="Хаягийн тайлбар" errorId="address-error" error={reviewErrors.address}><input name="address" value={reviewAddress} onChange={event => setReviewAddress(event.target.value)} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" placeholder="Хэн ч уншсан ойлгомжтой байдлаар тайлбарлаарай" required={manualLocation} /></Field>
@@ -1029,13 +1031,13 @@ function FoodCard({ food, location, onOpen, onReaction, onShare, selected, busy 
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
     <FoodGallery slides={foodGallerySlides(food)} name={food.name} onOpen={onOpen} />
     <div className="food-card-copy food-card-footer">
-      <div className="food-card-meta">
+      <a className="food-card-meta location-link" href={foodMapsUrl(food)} target="_blank" rel="noopener noreferrer" aria-label={`${food.address || food.city || food.restaurant} — Google Maps дээр харах`}>
         <FoodIcon name="location" />
         <div className="food-card-location-text">
           <span>{walkingLabel(food, location)}</span>
           <strong>{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</strong>
         </div>
-      </div>
+      </a>
       <div className="food-card-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={selected === "up"} disabled={busy} onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={selected === "down"} disabled={busy} onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>
     </div>
   </article>;

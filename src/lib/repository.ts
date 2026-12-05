@@ -19,7 +19,7 @@ function mapFood(row: any): Food {
     priceMax: Number(row.price_max ?? row.price_min ?? 0),
     photo: row.image_url ?? "",
     quote: row.quote ?? "",
-    address: row.restaurants?.address ?? "",
+    address: row.address_description || row.restaurants?.address || "",
     city: row.restaurants?.city ?? "",
     latitude: row.restaurants?.latitude == null ? null : Number(row.restaurants.latitude),
     longitude: row.restaurants?.longitude == null ? null : Number(row.restaurants.longitude),
