@@ -1,6 +1,6 @@
 import { validateReviewImages } from "./review-images";
 
-export type PublicationInput = { foodName: string; restaurant: string; restaurantId?: string; foodId?: string; address: string; price: number; body: string };
+export type PublicationInput = { foodName: string; restaurant: string; restaurantId?: string; foodId?: string; address: string; latitude?: number; longitude?: number; price: number; body: string };
 type Upload = { path: string; url: string };
 type Pending = { requestId: string; uploads: Upload[]; cleanupNeeded?: boolean };
 export type PublicationDependencies = {

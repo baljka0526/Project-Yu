@@ -144,7 +144,7 @@ export async function publishReview(input: PublicationInput, files: File[], user
     },
     cleanup:async paths=>{const {error}=await client.storage.from("review-images").remove(paths);if(error)throw error;},
     publish:async(draft,requestId,urls)=>{
-      const {data,error}=await client.rpc("publish_food_review",{p_request_id:requestId,p_food_name:draft.foodName,p_restaurant_name:draft.restaurant,p_address:draft.address,p_price:draft.price,p_body:draft.body,p_image_urls:urls,p_food_id:draft.foodId ?? null,p_restaurant_id:draft.restaurantId ?? null});
+      const {data,error}=await client.rpc("publish_food_review_at_location",{p_request_id:requestId,p_food_name:draft.foodName,p_restaurant_name:draft.restaurant,p_address:draft.address,p_latitude:draft.latitude ?? null,p_longitude:draft.longitude ?? null,p_price:draft.price,p_body:draft.body,p_image_urls:urls,p_food_id:draft.foodId ?? null,p_restaurant_id:draft.restaurantId ?? null});
       if(error)throw error;if(!data)throw new Error("Хадгалсан хариу ирсэнгүй.");return data;
     },
   },onProgress);
@@ -189,12 +189,12 @@ export async function addReviewReply(reviewId: string, userId: string, body: str
   return supabase.from("review_replies").insert({ review_id: reviewId, user_id: userId, body: body.trim() });
 }
 
-export type RestaurantSuggestion = { id: string; name: string; address: string; city: string };
+export type RestaurantSuggestion = { id: string; name: string; address: string; city: string; latitude?: number | null; longitude?: number | null };
 const literalLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 export async function searchRestaurants(prefix: string): Promise<RestaurantSuggestion[]> {
   if (!prefix.trim()) return [];
   if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
-  const { data, error } = await supabase.from("restaurants").select("id,name,address,city")
+  const { data, error } = await supabase.from("restaurants").select("id,name,address,city,latitude,longitude")
     .ilike("name", `${literalLike(prefix.trim())}%`).order("name").limit(8);
   if (error) throw error;
   return data ?? [];

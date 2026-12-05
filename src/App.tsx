@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {parseGoogleMapsLocation,googleMapsSearchUrl} from "./lib/map-location";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
@@ -19,6 +20,7 @@ import type { Food, FoodSlide, Review, UserLocation } from "./types";
 type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews" | "privacy" | "terms";
 type Route = { screen: Screen; foodId?: string };
 type User = { id: string; email?: string; user_metadata?: Record<string, any> };
+const LocationPicker = lazy(() => import("./LocationPicker").then(module => ({ default: module.LocationPicker })));
 
 function parseRoute(): Route {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -38,6 +40,25 @@ const money = (min: number, max: number) => {
   const high = new Intl.NumberFormat("mn-MN").format(max);
   return min === max ? `₮${low}` : `₮${low} - ₮${high}`;
 };
+
+function formatPriceInput(value: string) {
+  const digits = value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function formatPriceWhileTyping(input: HTMLInputElement) {
+  const digitsBeforeCaret = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/\D/g, "").length;
+  const formatted = formatPriceInput(input.value);
+  input.value = formatted;
+  if (digitsBeforeCaret === 0) { input.setSelectionRange(0, 0); return; }
+  let position = 0;
+  let seen = 0;
+  while (position < formatted.length && seen < digitsBeforeCaret) {
+    if (/\d/.test(formatted[position])) seen++;
+    position++;
+  }
+  input.setSelectionRange(position, position);
+}
 
 const discoveryTabs = [
   { id: "nearby", label: "Надтай ойр" },
@@ -142,14 +163,20 @@ export default function App() {
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
   const [saving, setSaving] = useState(false);
-  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; restaurantId?: string; address: string; price?: string; body: string; imageName?: string } | null>(() => {
+  const [reviewDraft, setReviewDraft] = useState<{ foodId?: string; foodName: string; restaurant: string; restaurantId?: string; address: string; manualLocation?: boolean; price?: string; mapsUrl?: string; body: string; imageName?: string } | null>(() => {
     try { return JSON.parse(sessionStorage.getItem("oroi:review-draft") ?? "null"); } catch { return null; }
   });
   const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
-  const addressField = useRef<HTMLInputElement>(null);
+  const [reviewAddress, setReviewAddress] = useState(() => reviewDraft?.address ?? "");
+  const [manualLocation, setManualLocation] = useState(() => Boolean(reviewDraft?.manualLocation));
   const [reviewBody, setReviewBody] = useState(() => reviewDraft?.body ?? "");
+  const [mapsUrl,setMapsUrl]=useState(() => reviewDraft?.mapsUrl ?? "");
 
   const activeFood = (detailFood?.id === route.foodId ? detailFood : null) ?? foods.find((food) => food.id === route.foodId) ?? null;
+  const reviewMapPoint = parseGoogleMapsLocation(mapsUrl) ?? (activeFood?.latitude != null && activeFood.longitude != null ? { latitude: activeFood.latitude, longitude: activeFood.longitude } : null);
+  useEffect(() => {
+    if (!reviewDraft && activeFood?.address) setReviewAddress(activeFood.address);
+  }, [activeFood?.id, reviewDraft?.address]);
   const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
     .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
   const detailSlides = activeFood ? foodGallerySlides({ ...activeFood,
@@ -421,12 +448,17 @@ export default function App() {
       restaurant: String(values.get("restaurant") ?? "").trim(),
       restaurantId: String(values.get("restaurant_id") ?? "") || undefined,
       address: String(values.get("address") ?? "").trim(),
-      price: String(values.get("price") ?? "").trim(),
+      manualLocation,
+      price: String(values.get("price") ?? "").replaceAll(",", "").trim(),
+      mapsUrl: mapsUrl.trim(),
       body: String(values.get("body") ?? "").trim(),
       imageName: selectedImages.map(file => file.name).join(", "),
     };
     if (saving) return;
+    const mapPoint=mapsUrl.trim() ? parseGoogleMapsLocation(mapsUrl) : null;
     const errors = validateReviewFields(values, selectedImages);
+    if (manualLocation && !mapPoint) errors.address = "Газрын зураг дээр цэг сонгоно уу.";
+    else if (manualLocation && !draft.address) errors.address = "Сонгосон газрын хаягийг тайлбарлана уу.";
     setReviewErrors(errors);
     if (Object.keys(errors).length) {
       form.querySelector<HTMLElement>(`[name="${Object.keys(errors)[0]}"]`)?.focus();
@@ -444,7 +476,7 @@ export default function App() {
     try {
       try {sessionStorage.setItem("oroi:review-draft",JSON.stringify(draft));} catch { /* Continue with the in-memory draft. */ }
       const existingFood=draft.foodId ? [detailFood,...foods].find(food=>food && food.id===draft.foodId && food.name===draft.foodName && food.restaurant===draft.restaurant && !food.demo) : undefined;
-      const foodId=await publishReview({foodName:draft.foodName,restaurant:draft.restaurant,restaurantId:draft.restaurantId,address:draft.address,price:Number(draft.price),body:draft.body,foodId:existingFood?.id},selectedImages,user.id,setPublicationProgress);
+      const foodId=await publishReview({foodName:draft.foodName,restaurant:draft.restaurant,restaurantId:draft.restaurantId,address:draft.address,latitude:mapPoint?.latitude,longitude:mapPoint?.longitude,price:Number(draft.price),body:draft.body,foodId:existingFood?.id},selectedImages,user.id,setPublicationProgress);
       sessionStorage.removeItem("oroi:review-draft");setReviewDraft(null);setSelectedImages([]);
       navigate(`/food/${encodeURIComponent(foodId)}`);setReviewSuccess(true);
     } catch(error) {setToast(error instanceof Error ? error.message : "Шүүмж хадгалсангүй. Дахин оролдоно уу.");}
@@ -706,23 +738,33 @@ export default function App() {
             setReviewErrors(current => ({ ...current, [name]: error }));
           }}>
           <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
-          <Field label="Хоолны үнэ (₮)" errorId="price-error" error={reviewErrors.price}><input name="price" type="number" inputMode="numeric" min={1} max={2147483647} step={1} required
-            defaultValue={reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : "")}
-            aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 18500" /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
-            onSelect={(restaurant) => { if (addressField.current) addressField.current.value = restaurant.address || restaurant.city || ""; setReviewErrors(current => ({ ...current, restaurant: "", address: "" })); }} />
-          <Field label="Байршил" errorId="address-error" error={reviewErrors.address}><input ref={addressField} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" name="address" defaultValue={reviewDraft?.address ?? activeFood?.address ?? ""} placeholder="Ойролцоо хаяг нь байсан ч яахав" /></Field>
-          <div className="field-block"><span>Танд таалагдсан уу?</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
+            onSelect={(restaurant) => { setReviewAddress(restaurant.address || restaurant.city || ""); setReviewErrors(current => ({ ...current, restaurant: "", address: "" })); }} />
+          <Field label="Хоолны үнэ" errorId="price-error" error={reviewErrors.price}><div className="price-input"><span aria-hidden="true">₮</span><input name="price" type="text" inputMode="numeric" autoComplete="off" required
+            defaultValue={formatPriceInput(reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : ""))}
+            onInput={event => formatPriceWhileTyping(event.currentTarget)}
+            aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 1,000" /></div></Field>
+          <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох</span>
+            <p className="helper-copy">Газраа газрын зураг дээр тэмдэглэвэл ойр газрын хайлтад харагдана.</p>
+            <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
+              setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
+              setManualLocation(!place || !(place.address || place.city));
+              setReviewAddress(place ? place.address || place.city || "" : "");
+              setReviewErrors(current => ({ ...current, address: "" }));
+            }} /></Suspense>
+            {reviewMapPoint && <p className="helper-copy map-selected-point">Сонгосон цэг: {reviewMapPoint.latitude.toFixed(5)}, {reviewMapPoint.longitude.toFixed(5)}</p>}
+            <Field label="Хаягийн тайлбар" errorId="address-error" error={reviewErrors.address}><input name="address" value={reviewAddress} onChange={event => setReviewAddress(event.target.value)} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" placeholder="Хэн ч уншсан ойлгомжтой байдлаар тайлбарлаарай" required={manualLocation} /></Field>
+          </div>
+          <div className="field-block"><span>Шошго нэмэх</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
           <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea aria-label="Сэтгэгдэл" aria-invalid={Boolean(reviewErrors.body)} aria-describedby="body-error" name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input name="image" aria-label="Шүүмжийн зураг нэмэх" aria-describedby="review-images-help review-images-error" aria-invalid={Boolean(reviewErrors.image)} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => {
               const next = [...selectedImages, ...Array.from(event.target.files ?? [])];
               const error = validateReviewImages(next);
               setReviewErrors(current => ({ ...current, image: error, body: "" }));
               if (!error) setSelectedImages(next);
               event.target.value = "";
-            }} /><span><Icon name="image" />Зураг оруулах ({selectedImages.length}/5)</span></label><ReviewImagePreviews files={selectedImages} onRemove={index => { setSelectedImages(files => files.filter((_, i) => i !== index)); setReviewErrors(current => ({ ...current, image: "" })); }} /></div></div>
+            }} /><span><Icon name="image" />Зураг оруулах ({selectedImages.length}/5)</span></label><ReviewImagePreviews files={selectedImages} onRemove={index => { setSelectedImages(files => files.filter((_, i) => i !== index)); setReviewErrors(current => ({ ...current, image: "" })); }} /></div><p className="helper-copy" id="review-images-help">Дээд тал нь 5 зураг · Зураг бүр 5 MB хүртэл · JPG, PNG, WebP</p></div>
           {reviewErrors.body && <p className="field-error" id="body-error" role="alert">{reviewErrors.body}</p>}
-          <p className="helper-copy" id="review-images-help">Дээд тал нь 5 зураг · Зураг бүр 5 MB хүртэл · JPG, PNG, WebP</p>
           {reviewErrors.image && <p id="review-images-error" className="field-error" role="alert">{reviewErrors.image}</p>}
           {reviewDraft?.imageName && !selectedImages.length && <p className="helper-copy">Google нэвтрэхэд зураг дагалдаж ирэхгүй тул “{reviewDraft.imageName}”-ээ дахин сонгоно уу.</p>}
           <span className="character-count">{reviewBody.length} / 500</span>
@@ -758,7 +800,7 @@ function validateReviewFields(values: FormData, files: File[]): Record<string, s
     if (text.length < 2 || text.length > 120) errors[field] = `${label} 2–120 тэмдэгттэй байх ёстой.`;
   }
   if (String(values.get("address") ?? "").trim().length > 240) errors.address = "Хаяг 240 тэмдэгтээс хэтрэхгүй байна.";
-  const price = String(values.get("price") ?? "").trim();
+  const price = String(values.get("price") ?? "").replaceAll(",", "").trim();
   if (!/^[0-9]+$/.test(price) || !Number.isSafeInteger(Number(price)) || Number(price) < 1 || Number(price) > 2147483647) errors.price = "Үнийг төгрөгөөр, 0-ээс их бүхэл тоогоор оруулна уу.";
   const body = String(values.get("body") ?? "").trim();
   if (!body && !files.length) errors.body = "Сэтгэгдэл бичих эсвэл зураг нэмнэ үү.";

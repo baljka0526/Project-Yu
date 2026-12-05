@@ -17,6 +17,15 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   const foodId=await publish(request,'A valid review with enough text');
   assert.equal(await publish(request,'A valid review with enough text'),foodId);
   assert.equal((await db.query('select count(*)::int as n from public.reviews')).rows[0].n,1);
+  await db.exec("reset role; update public.restaurants set address='' where name='Regression restaurant'; set role authenticated");
+  const mapped=(await db.query('select public.publish_food_review_at_location($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as id',[
+    '00000000-0000-4000-8000-000000000022','Mapped dish','Regression restaurant','СБД 5-р хороо, Хүүхдийн 100',16000,'A mapped review with coordinates',[],null,null,47.9185,106.9175
+  ])).rows[0].id;
+  assert.ok(mapped);
+  const point=(await db.query("select latitude,longitude,address from public.restaurants where name='Regression restaurant'")).rows[0];
+  assert.equal(point.latitude,47.9185);assert.equal(point.longitude,106.9175);
+  assert.equal(point.address,'СБД 5-р хороо, Хүүхдийн 100');
+
   await assert.rejects(publish(request,'Changed input on the same request'),/Оролдлогын мэдээлэл/);
   await assert.rejects(publish('00000000-0000-4000-8000-000000000011','short'),/талбарууд/);
   await db.exec("reset role;set request.jwt.claim.sub='';set role anon");
@@ -46,8 +55,8 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   const first=(await db.query('select public.get_food_feed() as page')).rows[0].page;
   const second=(await db.query('select public.get_food_feed(24,24) as page')).rows[0].page;
   assert.equal(first.items.length,24);assert.equal(first.hasMore,true);
-  assert.equal(second.items.length,7);assert.equal(second.hasMore,false);
-  assert.equal(new Set([...first.items,...second.items].map(f=>f.id)).size,31);
+  assert.equal(second.items.length,8);assert.equal(second.hasMore,false);
+  assert.equal(new Set([...first.items,...second.items].map(f=>f.id)).size,32);
   const budget=(await db.query("select public.get_food_feed(p_tab=>'budget') as page")).rows[0].page;
   assert.ok(budget.items.every(f=>f.price_max>0 && f.price_max<20000));
   const fallback=(await db.query('select public.get_food_feed(p_lat=>60.17,p_lng=>24.94,p_allow_fallback=>true) as page')).rows[0].page;
@@ -66,7 +75,7 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   await assert.rejects(db.query('select public.get_my_review_cards()'),/permission denied/);
   await db.exec(`reset role;set request.jwt.claim.sub='${actor}';set role authenticated`);
   const mine=(await db.query('select public.get_my_review_cards() as items')).rows[0].items;
-  assert.equal(mine.length,1);assert.equal(mine[0].downvotes,1100);
+  assert.equal(mine.length,2);assert.ok(mine.some(item=>item.downvotes===1100));
   await db.exec("reset role;set request.jwt.claim.sub='';set role anon");
   const empty=(await db.query("select public.get_food_feed(p_query=>'no matching food exists') as page")).rows[0].page;
   assert.equal(empty.items.length,0);assert.equal(empty.hasMore,false);
