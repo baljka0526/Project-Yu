@@ -61,7 +61,6 @@ function formatPriceWhileTyping(input: HTMLInputElement) {
 }
 
 const discoveryTabs = [
-  { id: "all", label: "Бүгд" },
   { id: "nearby", label: "Надтай ойр" },
   { id: "budget", label: "Санхүүд хэмнэлттэй" },
 ] as const;
@@ -128,7 +127,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [maxDistance, setMaxDistance] = useState<number | null>(null);
-  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("all");
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("nearby");
   const [isLocating, setIsLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
@@ -594,7 +593,7 @@ export default function App() {
             onKeyDown={(event) => {
               let next: DiscoveryTab;
               switch (event.key) {
-                case "Home": next = "all"; break;
+                case "Home": next = "nearby"; break;
                 case "End": next = "budget"; break;
                 case "ArrowLeft":
                 case "ArrowRight": {
