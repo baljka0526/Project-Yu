@@ -1,5 +1,5 @@
 import {parseGoogleMapsLocation,googleMapsSearchUrl} from "./lib/map-location";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
@@ -12,8 +12,8 @@ import { privacySections, termsSections, legalUpdated, legalContact } from "./da
 import { demoFoods, ratingLabels } from "./data/demo";
 import { distanceKm, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { loadFoodPage, loadFoodCards, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
-import type { FoodPageOptions, RestaurantSuggestion, DiscussionVoteCount, FoodComment, FoodTag } from "./lib/repository";
+import { loadFoodPage, loadFoodCards, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, searchTagSuggestions, searchDiscoverySuggestions, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
+import type { FoodPageOptions, RestaurantSuggestion, DiscussionVoteCount, FoodComment, FoodTag, TagSuggestion, DiscoverySuggestion } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, FoodSlide, Review, UserLocation } from "./types";
 
@@ -672,7 +672,7 @@ export default function App() {
 
       {route.screen === "search" && <main className="page-wrap subpage">
         <section className="search-heading"><p className="breadcrumb">Хайлт &gt; Шүүлтүүр</p><h1>Ямар хоол хайж байна?</h1></section>
-        <label className="search-box"><Icon name="search" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Гоё тахиа ч юм уу..." /></label>
+        <DiscoverySearch value={query} onChange={setQuery} autoFocus placeholder="Гоё тахиа ч юм уу..." />
         <div className="filter-panel">
           <div className="filter-group"><h2>Үнэ</h2><div className="filter-options"><button className={maxPrice === null ? "selected" : ""} onClick={() => setMaxPrice(null)}>Хамаагүй</button><button className={maxPrice === 20000 ? "selected" : ""} onClick={() => setMaxPrice(20000)}>₮20,000 хүртэл</button><button className={maxPrice === 40000 ? "selected" : ""} onClick={() => setMaxPrice(40000)}>₮40,000 хүртэл</button></div></div>
           <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button className={maxDistance === null ? "selected" : ""} onClick={() => setMaxDistance(null)}>Хамаагүй</button><button className={maxDistance === 5 ? "selected" : ""} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button className={maxDistance === 15 ? "selected" : ""} onClick={() => setMaxDistance(15)}>15 мин алхах</button><button className={maxDistance === 30 ? "selected" : ""} onClick={() => setMaxDistance(30)}>+15 мин алхах</button></div></div>
@@ -681,7 +681,7 @@ export default function App() {
       </main>}
 
       {route.screen === "results" && <main className="page-wrap results-page">
-        <label className="search-box"><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Өег багц" /></label>
+        <DiscoverySearch value={query} onChange={setQuery} placeholder="Өег багц" />
         {renderDiscoveryList()}
       </main>}
 
@@ -787,12 +787,68 @@ export default function App() {
       </footer>
 
       {shareFood && <ShareDialog food={shareFood} onClose={() => setShareFood(null)} onCount={count => { setFoods(current => current.map(food => food.id === shareFood.id ? { ...food, shareCount: Math.max(food.shareCount ?? 0, count) } : food)); setDetailFood(current => current?.id === shareFood.id ? { ...current, shareCount: Math.max(current.shareCount ?? 0, count) } : current); }} />}
-      {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><label>Шошгийн нэр<input maxLength={32} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Жишээ нь: Дахиад идмээр" required /></label><div className="emoji-picker"><span>Тохирох эможи</span><p>Тохирох эможик сонгож шошгоо нэмээрэй</p><div>{["😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
+      {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><TagNameField value={tagName} onChange={setTagName} onEmojiChange={setTagEmoji} /><div className="emoji-picker"><span>Тохирох эможи</span><p>Тохирох эможик сонгож шошгоо нэмээрэй</p><div>{[...new Set([tagEmoji, "😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"])].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
       {showAuthHelp && <Modal title="Google нэвтрэлт" onClose={() => setShowAuthHelp(false)}><p className="modal-description">Google нэвтрэлтийг идэвхжүүлэхийн тулд Supabase URL болон Publishable key тохируулж, Google provider-ийг холбоно. Тохиргооны заавар README-д бий.</p><button className="primary-button full-button" onClick={() => setShowAuthHelp(false)}>Ойлголоо</button></Modal>}
       {reviewSuccess && activeFood && <div className="modal-backdrop success-backdrop"><section className="success-modal" role="dialog" aria-modal="true"><div className="success-icon"><Icon name="check" /></div><h2>Шүүмж амжилттай нийтлэгдлээ</h2><p>Таны шүүмж бусдад амттай сонголт хийхэд тусална. Баярлалаа!</p><div className="success-summary"><strong>{activeFood.name} · {activeFood.restaurant}</strong><span>{activeFood.address} · {activeFood.city}</span></div><button className="primary-button full-button" onClick={() => { setReviewSuccess(false); document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" }); }}>Шүүмж харах</button><button className="secondary-button full-button" onClick={() => setReviewSuccess(false)}>Хаах</button></section></div>}
       {toast && <div role="status" className="toast"><Icon name="check" /> {toast}</div>}
     </div>
   );
+}
+
+function usePrefixMatches<T>(value: string, active: boolean, search: (prefix: string) => Promise<T[]>) {
+  const [result, setResult] = useState<{ prefix: string; items: T[]; error: boolean }>({ prefix: "", items: [], error: false });
+  useEffect(() => {
+    const prefix = value.trim();
+    if (!active || !prefix) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      search(prefix).then(items => { if (!cancelled) setResult({ prefix, items, error: false }); })
+        .catch(() => { if (!cancelled) setResult({ prefix, items: [], error: true }); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [value, active, search]);
+  return result.prefix === value.trim() ? result : { prefix: "", items: [] as T[], error: false };
+}
+
+function DiscoverySearch({ value, onChange, placeholder, autoFocus = false }: { value: string; onChange: (value: string) => void; placeholder: string; autoFocus?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listId = useId();
+  const result = usePrefixMatches<DiscoverySuggestion>(value, open, searchDiscoverySuggestions);
+  const visible = open && !!value.trim() && (result.items.length > 0 || result.error);
+  const select = (item: DiscoverySuggestion) => { onChange(item.label); setOpen(false); setActiveIndex(-1); };
+  return <div className="suggestion-field discovery-search">
+    <div className="search-box"><Icon name="search" /><input autoFocus={autoFocus} value={value} onChange={event => { onChange(event.target.value); setOpen(true); setActiveIndex(-1); }} onFocus={() => setOpen(true)} onBlur={event => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => {
+      if (event.key === "Escape") { setOpen(false); setActiveIndex(-1); }
+      if (visible && result.items.length && event.key === "ArrowDown") { event.preventDefault(); setActiveIndex(index => (index + 1) % result.items.length); }
+      if (visible && result.items.length && event.key === "ArrowUp") { event.preventDefault(); setActiveIndex(index => (index <= 0 ? result.items.length : index) - 1); }
+      if (event.key === "Enter" && visible && activeIndex >= 0) { event.preventDefault(); select(result.items[activeIndex]); }
+    }} placeholder={placeholder} aria-label="Хоол эсвэл хоолны газар хайх" role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined} /></div>
+    {visible && <div className="prefix-suggestions" id={listId} role="listbox" aria-label="Хайлтын санал">
+      {result.error ? <p role="status">Санал ачаалсангүй. Хайлтаа үргэлжлүүлж болно.</p> : result.items.map((item, index) => <button key={`${item.kind}:${item.label}`} id={`${listId}-${index}`} role="option" aria-selected={activeIndex === index} type="button" onMouseDown={event => event.preventDefault()} onClick={() => select(item)}><strong>{item.label}</strong><span>{item.kind === "food" ? "Хоол" : "Хоолны газар"}</span></button>)}
+    </div>}
+  </div>;
+}
+
+function TagNameField({ value, onChange, onEmojiChange }: { value: string; onChange: (value: string) => void; onEmojiChange: (emoji: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listId = useId();
+  const inputId = useId();
+  const result = usePrefixMatches<TagSuggestion>(value, open, searchTagSuggestions);
+  const visible = open && !!value.trim() && (result.items.length > 0 || result.error);
+  const select = (item: TagSuggestion) => { onChange(item.name); onEmojiChange(item.emoji); setOpen(false); setActiveIndex(-1); };
+  return <div className="suggestion-field tag-name-field"><label htmlFor={inputId}>Шошгийн нэр</label>
+    <input id={inputId} maxLength={32} value={value} onChange={event => { onChange(event.target.value); setOpen(true); setActiveIndex(-1); }} onFocus={() => setOpen(true)} onBlur={event => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => {
+      if (event.key === "Escape") { setOpen(false); setActiveIndex(-1); }
+      if (visible && result.items.length && event.key === "ArrowDown") { event.preventDefault(); setActiveIndex(index => (index + 1) % result.items.length); }
+      if (visible && result.items.length && event.key === "ArrowUp") { event.preventDefault(); setActiveIndex(index => (index <= 0 ? result.items.length : index) - 1); }
+      if (event.key === "Enter" && visible && activeIndex >= 0) { event.preventDefault(); select(result.items[activeIndex]); }
+    }} placeholder="Жишээ нь: Дахиад идмээр" required role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined} />
+    {visible && <div className="prefix-suggestions" id={listId} role="listbox" aria-label="Одоо байгаа шошгууд">
+      {result.error ? <p role="status">Санал ачаалсангүй. Шошгоо бичиж болно.</p> : result.items.map((item, index) => <button key={item.name} id={`${listId}-${index}`} role="option" aria-selected={activeIndex === index} type="button" onMouseDown={event => event.preventDefault()} onClick={() => select(item)}><strong>{item.emoji} {item.name}</strong><span>{item.uses} хоолонд хэрэглэсэн</span></button>)}
+    </div>}
+  </div>;
 }
 
 function validateReviewFields(values: FormData, files: File[]): Record<string, string> {

@@ -1,6 +1,6 @@
 import { uniqueImages } from "./review-images";
 import type { Food, Review } from "../types";
-import { demoFoods } from "../data/demo";
+import { demoFoods, ratingLabels } from "../data/demo";
 import { discoveryFoods, walkingMinutes } from "./discovery";
 import { publishWithImages } from "./publication";
 import type { PublicationInput } from "./publication";
@@ -87,6 +87,36 @@ export async function loadTags(foodId: string, userId?: string): Promise<FoodTag
   if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
   void userId;
   const { data,error } = await supabase.rpc("get_food_tags",{p_food_id:foodId});
+  if (error) throw error;
+  return data ?? [];
+}
+
+export type TagSuggestion = { name: string; emoji: string; uses: number };
+export async function searchTagSuggestions(prefix: string): Promise<TagSuggestion[]> {
+  if (!prefix.trim()) return [];
+  if (!supabase) {
+    if (!demoEnabled) throw new Error("Холболт тохируулагдаагүй байна.");
+    return ratingLabels.map((name, index) => ({ name, emoji: ["🍗", "😍", "😬"][index], uses: 1 }))
+      .filter(tag => tag.name.toLocaleLowerCase().startsWith(prefix.trim().toLocaleLowerCase()));
+  }
+  const { data, error } = await supabase.rpc("search_tag_suggestions", { p_prefix: prefix.trim() });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export type DiscoverySuggestion = { kind: "food" | "restaurant"; label: string };
+export async function searchDiscoverySuggestions(prefix: string): Promise<DiscoverySuggestion[]> {
+  if (!prefix.trim()) return [];
+  if (demoEnabled) {
+    const term = prefix.trim().toLocaleLowerCase();
+    const foods = demoFoods.filter(food => food.name.toLocaleLowerCase().startsWith(term))
+      .map(food => ({ kind: "food" as const, label: food.name }));
+    const restaurants = demoFoods.filter(food => food.restaurant.toLocaleLowerCase().startsWith(term))
+      .map(food => ({ kind: "restaurant" as const, label: food.restaurant }));
+    return [...new Map([...foods, ...restaurants].map(item => [`${item.kind}:${item.label.toLocaleLowerCase()}`, item])).values()].slice(0, 8);
+  }
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const { data, error } = await supabase.rpc("search_discovery_suggestions", { p_prefix: prefix.trim() });
   if (error) throw error;
   return data ?? [];
 }

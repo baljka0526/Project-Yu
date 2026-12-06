@@ -54,6 +54,14 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
     insert into public.foods(restaurant_id,name,price_min,price_max) select restaurant_id,'Paged dish '||n,case when n%2=0 then 10000 else 25000 end,case when n%2=0 then 10000 else 25000 end from public.foods cross join generate_series(1,30) n where id='${foodId}';
   `);
   await db.exec('set role anon');
+  const tagSuggestions=(await db.query("select * from public.search_tag_suggestions('On')")).rows;
+  assert.equal(tagSuggestions.length,1);
+  assert.equal(tagSuggestions[0].name,'One');
+  assert.equal((await db.query("select count(*)::int as n from public.search_tag_suggestions('%')")).rows[0].n,0);
+  const discoverySuggestions=(await db.query("select * from public.search_discovery_suggestions('Reg')")).rows;
+  assert.ok(discoverySuggestions.some(item=>item.kind==='food' && item.label==='Regression dish'));
+  assert.ok(discoverySuggestions.some(item=>item.kind==='restaurant' && item.label==='Regression restaurant'));
+  assert.equal((await db.query("select count(*)::int as n from public.search_discovery_suggestions('%')")).rows[0].n,0);
   const card=(await db.query('select public.food_card_summary($1) as card',[foodId])).rows[0].card;
   assert.equal(card.upvotes,1100);
   assert.equal(card.voter_count,1); // One person voted on two tags.
