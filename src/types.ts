@@ -47,7 +47,7 @@ export type Review = {
   createdAt: string;
   upvotes: number;
   downvotes: number;
-  replies?: { id: string; userId: string; displayName: string; body: string; createdAt: string }[];
+  replies?: { id: string; userId: string; displayName: string; avatarUrl?: string | null; body: string; createdAt: string }[];
 };
 
 export type UserLocation = {

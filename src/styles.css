@@ -116,9 +116,9 @@ a { color: inherit; }
 .results-heading { margin: 28px 0 14px; }
 .detail-page { max-width: 820px; }
 .pick-banner { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0; padding: 9px 12px; background: #fff0e9; color: #a64e35; font-size: 12px; }
-.detail-topline { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 24px 0 14px; }
+.detail-topline { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 24px 0 14px; }
 .detail-topline h1 { margin: 0; font-size: clamp(25px, 6vw, 36px); letter-spacing: -.05em; }
-.detail-topline p:last-child { margin: 4px 0 0; color: #66737c; font-size: 13px; }
+.detail-topline .detail-price { margin: 0; color: #303e48; font-size: 18px; font-weight: 400; }
 .detail-photo { position: relative; overflow: hidden; background: #dbe1e5; }
 .detail-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 .detail-photo::after, .photo-blur { position: absolute; inset: 50% 0 0; pointer-events: none; }

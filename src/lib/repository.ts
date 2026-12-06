@@ -268,8 +268,8 @@ function commentFoodColumn(foodId: string) {
   return foodId.startsWith("sample-") ? "sample_key" : "food_id";
 }
 
-const commentFields = "id, parent_key, body, image_url, created_at, profiles!inner(display_name)";
-export type FoodComment = { id: string; parent: string | null; body: string; image: string | null; name: string; createdAt: string };
+const commentFields = "id, parent_key, body, image_url, created_at, profiles!inner(display_name,avatar_url)";
+export type FoodComment = { id: string; parent: string | null; body: string; image: string | null; name: string; avatarUrl?: string | null; createdAt: string };
 export type CommentPage = { items: FoodComment[];hasMore:boolean;nextOffset:number };
 export async function loadFoodComments(foodId: string,offset=0): Promise<CommentPage> {
   if (!supabase) return {items:[],hasMore:false,nextOffset:0};
@@ -279,7 +279,7 @@ export async function loadFoodComments(foodId: string,offset=0): Promise<Comment
 
 function mapComment(row: any) {
   return { id: String(row.id), parent: row.parent_key as string | null, body: String(row.body), image: row.image_url as string | null,
-    name: String(row.profiles?.display_name || "Хэрэглэгч"), createdAt: String(row.created_at) };
+    name: String(row.profiles?.display_name || "Хэрэглэгч"), avatarUrl: row.profiles?.avatar_url ?? null, createdAt: String(row.created_at) };
 }
 
 export async function postFoodComment(foodId: string, userId: string, body: string, file: File | null, parent: string | null = null) {

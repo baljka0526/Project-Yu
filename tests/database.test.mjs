@@ -47,6 +47,8 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
     insert into public.food_tags(food_id,name,emoji) values('${foodId}','One','1'),('${foodId}','Two','2');
     insert into public.tag_votes(tag_id,user_id) select id,'${actor}' from public.food_tags;
     insert into public.review_reactions(review_id,user_id,reaction) select r.id,p.id,'down' from public.reviews r cross join public.profiles p where p.id<>'${actor}';
+    update public.profiles set avatar_url='https://example.com/avatar.png' where id='${actor}';
+    insert into public.review_replies(review_id,user_id,body) select id,'${actor}','Reply with avatar' from public.reviews where food_id='${foodId}' limit 1;
     insert into public.food_comments(food_id,user_id,body) select '${foodId}','${actor}','Comment '||n from generate_series(1,12) n;
     insert into public.comment_votes(food_key,target_key,user_id,reaction)
       select '${foodId}','comment:'||c.id,p.id,case when right(c.body,1) in ('1','3','5','7','9') then 'down' else 'up' end
@@ -70,6 +72,7 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   assert.ok(card.featured_reviews.every(r=>r.id!==card.original_review.id));
   const reviews=(await db.query('select public.get_food_reviews($1) as rows',[foodId])).rows[0].rows;
   assert.equal(reviews[0].downvotes,1100);
+  assert.equal(reviews[0].replies[0].avatarUrl,'https://example.com/avatar.png');
   const first=(await db.query('select public.get_food_feed() as page')).rows[0].page;
   const second=(await db.query('select public.get_food_feed(24,24) as page')).rows[0].page;
   assert.equal(first.items.length,24);assert.equal(first.hasMore,true);
@@ -94,6 +97,7 @@ test('SQL migrations: atomic rollback, idempotency, exact counts, top 9 and feed
   const comments1=(await db.query('select public.get_comment_page($1,0,20) as page',[foodId])).rows[0].page;
   const comments2=(await db.query('select public.get_comment_page($1,20,20) as page',[foodId])).rows[0].page;
   assert.equal(comments1.items.filter(c=>!c.parent).length,20);assert.equal(comments1.hasMore,true);
+  assert.ok(comments1.items.some(c=>c.avatarUrl==='https://example.com/avatar.png'));
   assert.equal(comments2.items.filter(c=>!c.parent).length,5);assert.equal(comments2.hasMore,false);
   assert.equal([...comments1.items,...comments2.items].filter(c=>c.body==='Nested reply').length,1);
   const threadVotes=(await db.query('select public.get_thread_vote_counts($1,$2) as rows',[foodId,['reply:count-test']])).rows[0].rows;

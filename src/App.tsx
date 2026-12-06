@@ -691,7 +691,7 @@ export default function App() {
         {detailState.notFound && <button className="secondary-button" onClick={()=>navigate("/")}>Нүүр хуудас руу буцах</button>}
       </div></main>}
       {route.screen === "detail" && activeFood && !detailState.error && <main className="page-wrap detail-page">
-        <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1></section>
+        <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1>{activeFood.priceMin > 0 && <p className="detail-price">{money(activeFood.priceMin, activeFood.priceMax)}</p>}</section>
         {detailSlides.length > 0 && <div className="detail-media"><FoodGallery key={activeFood.id} slides={detailSlides} name={activeFood.name} detail /></div>}
         <div className="detail-info">
           <section className="detail-ratings">
@@ -1119,9 +1119,13 @@ function DiscussionActions({ up, down, onVote, onReply, selected, busy }: {
   </div>;
 }
 
+function ReviewerAvatar({ name, url }: { name: string; url?: string | null }) {
+  return url ? <img src={url} alt="" referrerPolicy="no-referrer" /> : <span className="review-avatar">{name.slice(0, 1)}</span>;
+}
+
 function ReviewCard({ review, onReact, onReply, thread, selected, busy }: { selected?: "up" | "down"; busy?: boolean; review: Review; onReact: (review: Review, reaction: "up" | "down") => void; onReply: () => void; thread: ThreadActions }) {
   return <article className="review-card">
-    <div className="review-person">{review.avatarUrl ? <img src={review.avatarUrl} alt="" /> : <span className="review-avatar">{review.displayName.slice(0, 1)}</span>}<strong>{review.displayName}</strong><time>{relativeDate(review.createdAt)}</time></div>
+    <div className="review-person"><ReviewerAvatar name={review.displayName} url={review.avatarUrl} /><strong>{review.displayName}</strong><time>{relativeDate(review.createdAt)}</time></div>
     {review.label && <span className="review-tag">{review.label}</span>}
     {review.body && <p>{review.body}</p>}
     {uniqueImages([review.imageUrl, ...(review.imageUrls ?? [])]).map(url => <img key={url} className="review-photo" src={url} alt="Хэрэглэгчийн оруулсан хоолны зураг" loading="lazy" />)}
@@ -1129,7 +1133,7 @@ function ReviewCard({ review, onReact, onReply, thread, selected, busy }: { sele
       <DiscussionActions selected={selected} busy={busy} up={review.upvotes} down={review.downvotes} onVote={(direction) => onReact(review, direction)} onReply={onReply} />}
     {Boolean(review.replies?.length) && <div className="review-replies">{review.replies?.map((reply) =>
       <div className="review-reply" key={reply.id}>
-        <div className="review-person"><span className="review-avatar">{reply.displayName.slice(0, 1)}</span><strong>{reply.displayName}</strong><time>{relativeDate(reply.createdAt)}</time></div>
+        <div className="review-person"><ReviewerAvatar name={reply.displayName} url={reply.avatarUrl} /><strong>{reply.displayName}</strong><time>{relativeDate(reply.createdAt)}</time></div>
         <p>{reply.body}</p>{thread("reply:" + reply.id)}
       </div>)}</div>}
   </article>;
@@ -1239,7 +1243,7 @@ function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKey
       </form>}
       {replies.length > 0 && <div className="review-replies">{replies.map((item) =>
         <div className="review-reply" key={item.id}>
-          <div className="review-person"><strong>{item.name}</strong><time>{relativeDate(item.createdAt)}</time></div>
+          <div className="review-person"><ReviewerAvatar name={item.name} url={item.avatarUrl} /><strong>{item.name}</strong><time>{relativeDate(item.createdAt)}</time></div>
           <p>{item.body}</p>{thread("comment:" + item.id)}
         </div>)}</div>}
     </>;
@@ -1296,7 +1300,7 @@ function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKey
     </form>
     {comments.length > 0 && <div className="review-list">{comments.filter((c) => !c.parent).map((comment) =>
       <article className="review-card" key={comment.id}>
-        <div className="review-person"><strong>{comment.name}</strong><time dateTime={comment.createdAt}>{relativeDate(comment.createdAt)}</time></div>
+        <div className="review-person"><ReviewerAvatar name={comment.name} url={comment.avatarUrl} /><strong>{comment.name}</strong><time dateTime={comment.createdAt}>{relativeDate(comment.createdAt)}</time></div>
         <p>{comment.body}</p>
         {comment.image && <img className="review-photo" src={comment.image} alt="Сэтгэгдэлд хавсаргасан зураг" />}
         {thread("comment:" + comment.id)}
