@@ -4,6 +4,8 @@ import type { FormEvent, ReactNode } from "react";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
+import arrowIcon from "../Arrow.svg";
+import restaurantIcon from "../Restaurant.svg";
 import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
 import { formatCompactCount } from "./lib/counts";
@@ -124,7 +126,7 @@ export default function App() {
       return saved?.latitude == null || isRecentLocation(saved) ? saved : null;
     } catch { return null; }
   });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("query") ?? "");
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [maxDistance, setMaxDistance] = useState<number | null>(null);
   const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("nearby");
@@ -715,7 +717,21 @@ export default function App() {
               ))}
             </div>
           </section>
-          <a className="detail-location location-link" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label={`${activeFood.address || activeFood.city || activeFood.restaurant} — Google Maps дээр харах`}><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></a>
+          <div className="detail-location-row">
+            <a className="detail-location location-link" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label={`${activeFood.address || activeFood.city || activeFood.restaurant} — Google Maps дээр харах`}><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></a>
+            <a className="detail-location-action icon-button" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label="Газрын зураг дээр байршлыг нээх"><img src={arrowIcon} alt="" /></a>
+          </div>
+          <div className="detail-restaurant-row">
+            <img className="detail-restaurant-icon" src={restaurantIcon} alt="" />
+            <div className="detail-restaurant-copy"><span>Хоолны газар</span><strong>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")}</strong></div>
+            <button type="button" className="detail-restaurant-button" onClick={() => {
+              const restaurant = activeFood.restaurant.replace(" · Жишээ мэдээлэл", "").trim();
+              setQuery(restaurant);
+              setMaxPrice(null);
+              setMaxDistance(null);
+              navigate(`/results?query=${encodeURIComponent(restaurant)}`);
+            }}>Бүх хоолыг харах</button>
+          </div>
           <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 0}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {activeFood.commentCount ?? 0}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>

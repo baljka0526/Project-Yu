@@ -424,11 +424,22 @@ a { color: inherit; }
   font-size: 18px;
   line-height: 16px;
 }
-.detail-location { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 12px; padding: 12px; border: 1px dashed #ff8a6c; }
+.detail-location-row, .detail-restaurant-row { display: flex; align-items: center; gap: 12px; min-height: 84px; margin: 0 16px 12px; padding: 12px; border: 1px dashed #ff8a6c; }
+.detail-location-row { justify-content: space-between; }
+.detail-location { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 10px; }
 .food-icon { display: block; flex-shrink: 0; }
 .detail-location div { display: grid; gap: 3px; font-size: 11px; }
 .detail-location span { color: #64717c; }
 .detail-location strong { font-weight: 500; }
+.detail-location-action { width: 52px; height: 52px; flex: 0 0 52px; background: #f7e3dd; }
+.detail-location-action img { display: block; width: 20px; height: 20px; }
+.detail-restaurant-row { justify-content: space-between; }
+.detail-restaurant-icon { display: block; width: 28px; height: 28px; flex: 0 0 28px; }
+.detail-restaurant-copy { display: grid; flex: 1 1 auto; min-width: 0; gap: 3px; font-size: 14px; overflow-wrap: anywhere; }
+.detail-restaurant-copy span { color: var(--muted); }
+.detail-restaurant-copy strong { font-weight: 500; }
+.detail-restaurant-button { min-height: 52px; padding: 0 18px; border: 0; background: #f7e3dd; color: var(--coral-dark); font-size: 14px; font-weight: 600; }
+.detail-restaurant-button:hover { background: #f3d4ca; }
 .detail-reactions { padding: 0 16px 12px; }
 .reviews-section { padding: 0 16px 24px; border: 0; }
 .reviews-section .section-heading { margin: 0 0 12px; padding-top: 12px; }
@@ -568,7 +579,7 @@ a { color: inherit; }
   .detail-topline h1 { font-size: 32px; }
   .detail-info { min-width: 0; overflow-wrap: anywhere; }
   .detail-ratings, .reviews-section { padding: 0 0 24px; }
-  .detail-location { margin-inline: 0; }
+  .detail-location-row, .detail-restaurant-row { margin-inline: 0; }
   .detail-reactions { padding-inline: 0; }
   .photo-caption { font-size: 16px; }
   .modal-sheet { width: min(100%, 440px); }
