@@ -730,7 +730,7 @@ export default function App() {
               setMaxPrice(null);
               setMaxDistance(null);
               navigate(`/results?query=${encodeURIComponent(restaurant)}`);
-            }}>Бүх хоолыг харах</button>
+            }}>Бүх хоол</button>
           </div>
           <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 0}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {activeFood.commentCount ?? 0}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 

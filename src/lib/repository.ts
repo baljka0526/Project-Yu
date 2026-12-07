@@ -1,4 +1,5 @@
-import { uniqueImages } from "./review-images";
+import { uniqueImages, validateReviewImages } from "./review-images";
+import { optimizeUploadImage } from "./optimize-image";
 import type { Food, Review } from "../types";
 import { demoFoods, ratingLabels } from "../data/demo";
 import { discoveryFoods, walkingMinutes } from "./discovery";
@@ -165,7 +166,14 @@ try { for (const [key,value] of JSON.parse(sessionStorage.getItem("oroi:publicat
 export async function publishReview(input: PublicationInput, files: File[], userId: string, onProgress: (text: string) => void): Promise<string> {
   if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
   const client = supabase;
-  return publishWithImages(input,files,userId,{
+  const invalid = validateReviewImages(files);
+  if (invalid) throw new Error(invalid);
+  const optimized: File[] = [];
+  for (const file of files) {
+    onProgress(`Зургийг бэлтгэж байна… ${optimized.length + 1}/${files.length}`);
+    optimized.push(await optimizeUploadImage(file));
+  }
+  return publishWithImages(input,optimized,userId,{
     createId:()=>crypto.randomUUID(),read:key=>pendingPublications.get(key),write:rememberPublication,
     upload:async(file,path)=>{
       const {error} = await client.storage.from("review-images").upload(path,file,{upsert:false,contentType:file.type});
@@ -206,6 +214,10 @@ export async function loadOwnReactions(userId: string): Promise<{ food: Record<s
 
 export async function uploadReviewImage(file: File, userId: string) {
   if (!supabase) return { url: null, error: new Error("Холболт тохируулаагүй байна.") };
+  const invalid = validateReviewImages([file]);
+  if (invalid) return { url: null, error: new Error(invalid) };
+  try { file = await optimizeUploadImage(file); }
+  catch (error) { return { url: null, error: error instanceof Error ? error : new Error("Зургийг боловсруулж чадсангүй.") }; }
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
   const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
   const { error } = await supabase.storage.from("review-images").upload(path, file, { upsert: false, contentType: file.type });
