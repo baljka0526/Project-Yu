@@ -1037,7 +1037,20 @@ function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onTog
       : listState === "loading" || loading ? <p role="status">Хадгалсан хоолнуудыг ачаалж байна…</p>
       : listState === "error" || error ? <p role="alert">Хадгалсан хоолнуудыг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
       : !items.length ? <div className="empty-state"><p>Одоогоор хадгалсан хоол алга.</p><button className="text-action" onClick={() => onNavigate("/")}>Хоол үзэх</button></div>
-      : <div className="food-grid">{items.map(food => <FoodCard key={food.id} food={food} location={location} onOpen={() => onNavigate(`/food/${encodeURIComponent(food.id)}`)} showReactions={false} saved saving={savingFoodId === food.id} onToggleSave={() => void onToggleSave(food)} />)}</div>}
+      : <div className="my-review-list">{items.map(food => <article className={`my-review-card saved-food-card ${food.photo ? "has-image" : ""}`} key={food.id}>
+        {food.photo && <img className="my-review-image" src={food.photo} alt="" loading="lazy" />}
+        <div className="my-review-content">
+          <div className="saved-food-heading">
+            <div className="my-review-heading"><button type="button" onClick={() => onNavigate(`/food/${encodeURIComponent(food.id)}`)}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} — {food.name}</button></div>
+            <button className="saved-food-remove" type="button" aria-label={`${food.name} хадгалснаас хасах`} disabled={savingFoodId === food.id} onClick={() => void onToggleSave(food)}><HeartIcon /></button>
+          </div>
+          <p className="saved-food-price">{money(food.priceMin, food.priceMax)}</p>
+          {food.quote.trim() && <p className="saved-food-quote">“{food.quote}”</p>}
+          <a className="saved-food-location location-link" href={foodMapsUrl(food)} target="_blank" rel="noopener noreferrer" aria-label={`${food.address || food.city || food.restaurant} — Google Maps дээр харах`}>
+            <FoodIcon name="location" /><span>{walkingLabel(food, location)}<strong>{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</strong></span>
+          </a>
+        </div>
+      </article>)}</div>}
   </main>;
 }
 
