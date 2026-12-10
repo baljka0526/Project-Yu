@@ -98,7 +98,7 @@ export function ShareDialog({ food, onClose, onCount }: { food: Food; onClose: (
     <div className="share-dialog-content">
       <div className="share-dialog-heading"><h2 id="share-dialog-title">Хуваалцах</h2><button autoFocus className="icon-button" type="button" aria-label="Хуваалцах цонхыг хаах" onClick={onClose}>×</button></div>
       <div className="share-card-preview" role="img" aria-label={`${title} хоолны хуваалцах карт`}>
-        <div className="share-card-photo" style={food.photo ? { backgroundImage: `linear-gradient(0deg, #1b2732e8, transparent 55%), url(${JSON.stringify(food.photo)})` } : undefined}>
+        <div className={`share-card-photo ${food.photo ? "" : "share-card-photo-empty"}`} style={food.photo ? { backgroundImage: `linear-gradient(0deg, #1b2732e8, transparent 55%), url(${JSON.stringify(food.photo)})` } : undefined}>
           <span>“{food.quote.trim() || food.originalReview?.body || ""}”</span>
         </div>
         <div className="share-card-body"><strong>{title}</strong><div className="share-card-address"><img src={locationIcon} alt="" />{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</div><div className="share-card-bottom"><span className="share-card-votes"><img src={upvoteIcon} alt="" />{food.upvotes ?? 0}</span><img src={logo} alt="TasteChek" /></div></div>

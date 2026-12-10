@@ -60,16 +60,18 @@ export async function makeShareCard(food: Food): Promise<File> {
   const photo = food.photo ? await loadImage(food.photo).catch(() => null) : null;
   if (photo) cover(context, photo, 100, 100, 880, 960);
   else {
-    context.fillStyle = "#dce7ed";
+    context.fillStyle = "#f5f5f5";
     context.fillRect(100, 100, 880, 960);
   }
 
-  const shade = context.createLinearGradient(0, 540, 0, 1060);
-  shade.addColorStop(0, "#1b273200");
-  shade.addColorStop(1, "#1b2732e8");
-  context.fillStyle = shade;
-  context.fillRect(100, 540, 880, 520);
-  context.fillStyle = "#fff";
+  if (photo) {
+    const shade = context.createLinearGradient(0, 540, 0, 1060);
+    shade.addColorStop(0, "#1b273200");
+    shade.addColorStop(1, "#1b2732e8");
+    context.fillStyle = shade;
+    context.fillRect(100, 540, 880, 520);
+  }
+  context.fillStyle = photo ? "#fff" : "#000";
   context.font = "500 64px Arial, sans-serif";
   const quote = food.quote.trim() || food.originalReview?.body.trim() || "";
   const quoteLines = lines(context, `“${quote}”`, 790, 4);
