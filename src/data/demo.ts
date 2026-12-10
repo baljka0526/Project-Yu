@@ -92,6 +92,10 @@ export const demoFoods: Food[] = [
     demo: true,
     upvotes: 210, downvotes: 330, commentCount: 12, shareCount: 350,
   },
-];
+].map(food => ({ ...food, originalReview: food.originalReview ?? {
+  body: food.quote,
+  displayName: "Шүүмжлэгч #1234",
+  createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+} }));
 
 export const ratingLabels = ["Хортой", "Амттай", "Эвгүй ээ"];

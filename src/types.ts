@@ -26,7 +26,7 @@ export type Food = {
 
 export type ReviewExcerpt = Pick<Review, "body" | "displayName" | "avatarUrl" | "createdAt"> & { id?: string };
 export type FeaturedReview = ReviewExcerpt & { id: string; images: string[]; upvotes: number; downvotes: number };
-export type FoodSlide = { key: string; image?: string; body: string; author?: ReviewExcerpt; original?: boolean };
+export type FoodSlide = { key: string; image?: string; body: string; author?: ReviewExcerpt; original?: boolean; fallbackAuthor?: ReviewExcerpt };
 
 export type Profile = {
   id: string;

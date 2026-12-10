@@ -8,7 +8,7 @@ export function isFeaturedReview(review: Pick<FeaturedReview, "upvotes" | "downv
 export function foodGallerySlides(food: Food): FoodSlide[] {
   const firstPhoto = uniqueImages([food.photo, ...(food.photos ?? [])])[0];
   const slides: FoodSlide[] = firstPhoto ? [{ key: "original", image: firstPhoto,
-    body: food.quote.trim() || food.originalReview?.body || "", author: food.originalReview, original: true }] : [];
+    body: food.quote.trim() || food.originalReview?.body || "", author: food.originalReview, fallbackAuthor: food.originalReview, original: true }] : [];
   if (!firstPhoto && food.originalReview?.body.trim()) {
     slides.push({ key: "original", body: food.originalReview.body, author: food.originalReview, original: true });
   }
@@ -22,7 +22,7 @@ export function foodGallerySlides(food: Food): FoodSlide[] {
     seen.add(review.id);
     const image = uniqueImages(review.images)[0];
     if (!image && !review.body.trim()) continue;
-    slides.push({ key: review.id, image, body: review.body, author: review });
+    slides.push({ key: review.id, image, body: review.body, author: review, fallbackAuthor: food.originalReview });
     featuredCount++;
   }
   return slides;

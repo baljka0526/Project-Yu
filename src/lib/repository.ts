@@ -83,6 +83,28 @@ export async function loadFoodCards(ids: string[]): Promise<Food[]> {
   return result;
 }
 
+export async function loadSavedFoodIds(userId: string): Promise<string[]> {
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from("saved_foods").select("food_id").eq("user_id", userId)
+      .order("created_at", { ascending: false }).range(offset, offset + 499);
+    if (error) throw error;
+    ids.push(...(data ?? []).map(row => row.food_id));
+    if ((data ?? []).length < 500) break;
+  }
+  return ids;
+}
+
+export async function setFoodSaved(foodId: string, userId: string, saved: boolean): Promise<void> {
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const request = saved
+    ? supabase.from("saved_foods").upsert({ food_id: foodId, user_id: userId }, { onConflict: "user_id,food_id" })
+    : supabase.from("saved_foods").delete().eq("food_id", foodId).eq("user_id", userId);
+  const { error } = await request;
+  if (error) throw error;
+}
+
 export async function loadTags(foodId: string, userId?: string): Promise<FoodTag[]> {
   if (demoEnabled || foodId.startsWith("sample-")) return [];
   if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");

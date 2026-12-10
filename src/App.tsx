@@ -6,6 +6,7 @@ import shareIcon from "./assets/share.svg";
 import locationIcon from "./assets/location.svg";
 import arrowIcon from "../Arrow.svg";
 import restaurantIcon from "../Restaurant.svg";
+import logo from "../Logo_Transparent.svg";
 import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
 import { formatCompactCount } from "./lib/counts";
@@ -14,12 +15,12 @@ import { privacySections, termsSections, legalUpdated, legalContact } from "./da
 import { demoFoods, ratingLabels } from "./data/demo";
 import { distanceKm, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { loadFoodPage, loadFoodCards, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, searchTagSuggestions, searchDiscoverySuggestions, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
+import { loadFoodPage, loadFoodCards, loadSavedFoodIds, setFoodSaved, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, searchTagSuggestions, searchDiscoverySuggestions, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
 import type { FoodPageOptions, RestaurantSuggestion, DiscussionVoteCount, FoodComment, FoodTag, TagSuggestion, DiscoverySuggestion } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, FoodSlide, Review, UserLocation } from "./types";
 
-type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews" | "privacy" | "terms";
+type Screen = "home" | "search" | "results" | "detail" | "review" | "my-reviews" | "saved" | "privacy" | "terms";
 type Route = { screen: Screen; foodId?: string };
 type User = { id: string; email?: string; user_metadata?: Record<string, any> };
 const LocationPicker = lazy(() => import("./LocationPicker").then(module => ({ default: module.LocationPicker })));
@@ -27,6 +28,7 @@ const LocationPicker = lazy(() => import("./LocationPicker").then(module => ({ d
 function parseRoute(): Route {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   if (path === "/my-reviews") return { screen: "my-reviews" };
+  if (path === "/saved") return { screen: "saved" };
   if (path === "/privacy") return { screen: "privacy" };
   if (path === "/terms") return { screen: "terms" };
   if (path === "/search") return { screen: "search" };
@@ -120,6 +122,25 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [previewSignedIn, setPreviewSignedIn] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "signed-in");
   const profileUser = user ?? (previewSignedIn ? { id: "local-preview", user_metadata: { nickname: "Шүүмжлэгч #12345" } } : null);
+  const [savedFoods, setSavedFoods] = useState<{ userId: string; ids: string[] }>({ userId: "", ids: [] });
+  const [savedListState, setSavedListState] = useState<"loading" | "ready" | "error">("ready");
+  const [savingFoodId, setSavingFoodId] = useState<string | null>(null);
+  const savedIds = savedFoods.userId === profileUser?.id ? savedFoods.ids : [];
+  useEffect(() => {
+    const userId = profileUser?.id;
+    if (!userId) { setSavedFoods({ userId: "", ids: [] }); setSavedListState("ready"); return; }
+    let cancelled = false;
+    if (userId === "local-preview") {
+      try { setSavedFoods({ userId, ids: JSON.parse(localStorage.getItem("oroi:preview-saved-foods") ?? "[]") }); }
+      catch { setSavedFoods({ userId, ids: [] }); }
+      setSavedListState("ready");
+      return;
+    }
+    setSavedListState("loading");
+    loadSavedFoodIds(userId).then(ids => { if (!cancelled) { setSavedFoods({ userId, ids }); setSavedListState("ready"); } })
+      .catch(() => { if (!cancelled) { setSavedListState("error"); setToast("Хадгалсан хоолнуудыг ачаалж чадсангүй."); } });
+    return () => { cancelled = true; };
+  }, [profileUser?.id]);
   const [location, setLocation] = useState<UserLocation | null>(() => {
     try {
       const saved: UserLocation | null = JSON.parse(localStorage.getItem("oroi-location") ?? "null");
@@ -304,6 +325,27 @@ export default function App() {
     const redirectTo = `${window.location.origin}${destination}`;
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo, queryParams: { prompt: "select_account" } } });
     if (error) setToast(`Нэвтрэлт эхэлсэнгүй: ${error.message}`);
+  };
+
+  const toggleSavedFood = async (food: Food) => {
+    if (!profileUser) { await authWithGoogle(`${window.location.pathname}${window.location.search}`); return; }
+    if (savingFoodId) return;
+    const userId = profileUser.id;
+    const nextSaved = !savedIds.includes(food.id);
+    setSavingFoodId(food.id);
+    try {
+      if (userId === "local-preview") {
+        const ids = nextSaved ? [food.id, ...savedIds] : savedIds.filter(id => id !== food.id);
+        localStorage.setItem("oroi:preview-saved-foods", JSON.stringify(ids));
+      } else {
+        await setFoodSaved(food.id, userId, nextSaved);
+      }
+      setSavedFoods(current => current.userId === userId
+        ? { userId, ids: nextSaved ? [food.id, ...current.ids.filter(id => id !== food.id)] : current.ids.filter(id => id !== food.id) }
+        : current);
+      setToast(nextSaved ? "Хоолыг хадгаллаа." : "Хадгалсан хоолноос хаслаа.");
+    } catch { setToast("Хоолыг хадгалж чадсангүй. Дахин оролдоно уу."); }
+    finally { setSavingFoodId(null); }
   };
 
   const askLocation = () => {
@@ -623,7 +665,7 @@ export default function App() {
         {feedState.error && <div className="feed-message" role="alert"><p>{feedState.error}</p><button className="secondary-button" type="button" onClick={()=>feedState.hasMore ? void loadMoreFoods() : setFeedRetry(value=>value+1)}>Дахин оролдох</button></div>}
         {feedState.loading ? <div className="feed-loading" role="status" aria-live="polite">Хоолнуудыг ачаалж байна…</div> : visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
-            {visibleFoods.map((food) => <FoodCard key={food.id} selected={foodSelections[food.id]} busy={reactionBusy} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} />)}
+            {visibleFoods.map((food) => <FoodCard key={food.id} selected={foodSelections[food.id]} busy={reactionBusy} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} saved={savedIds.includes(food.id)} saving={savingFoodId === food.id} onToggleSave={() => void toggleSavedFood(food)} />)}
           </div>
         ) : (
           !feedState.error && <p className="discovery-notice" role="status">Одоогоор харуулах хоол алга.</p>
@@ -647,8 +689,8 @@ export default function App() {
       {route.screen !== "home" && <header className="site-header">
         <div className="header-pattern" aria-hidden="true" />
         <div className="header-brand-actions">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }} aria-label="Орой нүүр хуудас">
-          <span className="brand-word">ЮУ?</span>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }} aria-label="TasteChek нүүр хуудас">
+          <img className="brand-logo" src={logo} alt="" />
         </a>
           <button className="header-pick" disabled={choosingAnything} onClick={()=>void chooseAnything()}>Юу ч яахав</button>
         </div>
@@ -660,6 +702,7 @@ export default function App() {
 
       {route.screen === "home" && <main className="page-wrap home-page">
         <section className="hero-panel">
+          <img className="home-brand-logo" src={logo} alt="TasteChek" />
           <div className="hero-topbar"><button className="new-review-button" onClick={() => navigate("/review")}><span>＋</span> Шинэ шүүмж бичих</button>{profileMenu}</div>
           <p className="hero-title">ОРОЙ ЮУ ИДЭХ ҮҮ?</p>
           <div className="hero-actions"><button className="primary-button hero-button" disabled={choosingAnything} onClick={()=>void chooseAnything()}>Юу ч яахав</button><span>эсвэл</span><button className="hero-search" onClick={() => navigate("/search")}><Icon name="search" /><span>Бодсон хоол байвал хайгаад үзэх юм уу?</span></button></div>
@@ -694,7 +737,7 @@ export default function App() {
       </div></main>}
       {route.screen === "detail" && activeFood && !detailState.error && <main className="page-wrap detail-page">
         <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1>{activeFood.priceMin > 0 && <p className="detail-price">{money(activeFood.priceMin, activeFood.priceMax)}</p>}</section>
-        {detailSlides.length > 0 && <div className="detail-media"><FoodGallery key={activeFood.id} slides={detailSlides} name={activeFood.name} detail /></div>}
+        {detailSlides.length > 0 && <div className="detail-media"><FoodGallery key={activeFood.id} slides={detailSlides} name={activeFood.name} detail saved={savedIds.includes(activeFood.id)} saving={savingFoodId === activeFood.id} onToggleSave={() => void toggleSavedFood(activeFood)} /></div>}
         <div className="detail-info">
           <section className="detail-ratings">
             <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title={voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? `${voterTotal.count.toLocaleString("mn-MN")} давхардалгүй хэрэглэгч` : "Шошгод санал өгсөн давхардалгүй хэрэглэгч"} aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? formatCompactCount(voterTotal.count) : "—"}</span></div>
@@ -717,7 +760,7 @@ export default function App() {
               ))}
             </div>
           </section>
-          <div className="detail-location-row">
+          <div className="detail-place-rows"><div className="detail-location-row">
             <a className="detail-location location-link" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label={`${activeFood.address || activeFood.city || activeFood.restaurant} — Google Maps дээр харах`}><FoodIcon name="location" /><div><span>{walkingLabel(activeFood, location)}</span><strong>{activeFood.address || activeFood.city}</strong></div></a>
             <a className="detail-location-action icon-button" href={foodMapsUrl(activeFood)} target="_blank" rel="noopener noreferrer" aria-label="Газрын зураг дээр байршлыг нээх"><img src={arrowIcon} alt="" /></a>
           </div>
@@ -731,7 +774,7 @@ export default function App() {
               setMaxDistance(null);
               navigate(`/results?query=${encodeURIComponent(restaurant)}`);
             }}>Бүх хоол</button>
-          </div>
+          </div></div>
           <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 0}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {activeFood.commentCount ?? 0}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
@@ -746,6 +789,7 @@ export default function App() {
       </main>}
 
       {route.screen === "my-reviews" && <MyReviews onDeleted={refreshFoodData} user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
+      {route.screen === "saved" && <SavedFoods user={profileUser} ids={savedIds} listState={savedListState} location={location} onNavigate={navigate} onLogin={() => void authWithGoogle("/saved")} onToggleSave={toggleSavedFood} savingFoodId={savingFoodId} />}
 
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
@@ -798,7 +842,7 @@ export default function App() {
         <a className="text-action" href={`mailto:${legalContact}`}>{legalContact}</a>
       </main>}
       <footer className="legal-footer">
-        <p>Орой? — Хоол, хоолны газар хайж, туршлагаа хуваалцах газар.</p>
+        <p>TasteChek — Хоол, хоолны газар хайж, туршлагаа хуваалцах газар.</p>
         <nav aria-label="Үйлчилгээний мэдээлэл"><a href="/privacy" onClick={event => { event.preventDefault(); navigate("/privacy"); }}>Нууцлалын бодлого</a><a href="/terms" onClick={event => { event.preventDefault(); navigate("/terms"); }}>Үйлчилгээний нөхцөл</a></nav>
       </footer>
 
@@ -944,18 +988,6 @@ function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: 
   const [signingOut, setSigningOut] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [nickname, setNickname] = useState("");
-  const name = nickname || (import.meta.env.DEV && user.id === "local-preview" ? "Шүүмжлэгч #12345" : "Миний профайл");
-  useEffect(() => {
-    let cancelled = false;
-    setNickname("");
-    if (supabase && user.id !== "local-preview") {
-      supabase.from("profiles").select("display_name").eq("id", user.id).single().then(({ data }) => {
-        if (!cancelled && /^Шүүмжлэгч #[0-9]+$/.test(data?.display_name ?? "")) setNickname(data!.display_name);
-      });
-    }
-    return () => { cancelled = true; };
-  }, [user.id]);
   const avatar = user.user_metadata?.avatar_url as string | undefined;
   useEffect(() => {
     if (!open) return;
@@ -971,14 +1003,42 @@ function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: 
       <span className="profile-avatar">{avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : <Icon name="user" />}</span>
     </button>
     {open && <div className="profile-panel" id="profile-panel">
-      <div className="profile-identity"><strong>{name}</strong></div>
       <nav aria-label="Хэрэглэгчийн цэс">
         <button type="button" onClick={() => go("/my-reviews")}><FoodIcon name="comment" />Миний шүүмжүүд</button>
+        <button type="button" onClick={() => go("/saved")}><HeartIcon />Хадгалсан</button>
         <button type="button" onClick={() => go("/review")}><span className="profile-plus" aria-hidden="true">+</span>Шинэ шүүмж бичих</button>
         <button className="profile-signout" type="button" disabled={signingOut} onClick={async () => { setSigningOut(true); try { await onSignOut(); } finally { setSigningOut(false); setOpen(false); } }}><span aria-hidden="true">↪</span>{signingOut ? "Гарч байна…" : "Гарах"}</button>
       </nav>
     </div>}
   </div>;
+}
+
+function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onToggleSave, savingFoodId }: {
+  user: User | null; ids: string[]; listState: "loading" | "ready" | "error"; location: UserLocation | null; onNavigate: (path: string) => void;
+  onLogin: () => void; onToggleSave: (food: Food) => Promise<void>; savingFoodId: string | null;
+}) {
+  const [items, setItems] = useState<Food[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const idsKey = ids.join(",");
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !ids.length) { setItems([]); setLoading(false); return; }
+    setLoading(true); setError(false);
+    loadFoodCards(ids).then(cards => {
+      if (!cancelled) setItems(ids.map(id => cards.find(card => card.id === id)).filter((food): food is Food => Boolean(food)));
+    }).catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [user?.id, idsKey]);
+  return <main className="page-wrap subpage saved-page">
+    <h1>Хадгалсан</h1>
+    {!user ? <div className="empty-state"><p>Хадгалсан хоолуудаа харахын тулд нэвтэрнэ үү.</p><button className="text-action" onClick={onLogin}>Google-ээр нэвтрэх</button></div>
+      : listState === "loading" || loading ? <p role="status">Хадгалсан хоолнуудыг ачаалж байна…</p>
+      : listState === "error" || error ? <p role="alert">Хадгалсан хоолнуудыг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
+      : !items.length ? <div className="empty-state"><p>Одоогоор хадгалсан хоол алга.</p><button className="text-action" onClick={() => onNavigate("/")}>Хоол үзэх</button></div>
+      : <div className="food-grid">{items.map(food => <FoodCard key={food.id} food={food} location={location} onOpen={() => onNavigate(`/food/${encodeURIComponent(food.id)}`)} showReactions={false} saved saving={savingFoodId === food.id} onToggleSave={() => void onToggleSave(food)} />)}</div>}
+  </main>;
 }
 
 function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null; onNavigate: (path: string) => void; onLogin: () => void; onDeleted: () => Promise<void> }) {
@@ -1062,15 +1122,24 @@ function ReviewImagePreviews({ files, onRemove }: { files: File[]; onRemove: (in
   </div>)}</div>;
 }
 
-function FoodGallery({ slides, name, detail = false, onOpen }: { slides: FoodSlide[]; name: string; detail?: boolean; onOpen?: () => void }) {
+function HeartIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z" /></svg>;
+}
+
+function FoodGallery({ slides, name, detail = false, onOpen, saved, saving, onToggleSave }: { slides: FoodSlide[]; name: string; detail?: boolean; onOpen?: () => void; saved?: boolean; saving?: boolean; onToggleSave?: () => void }) {
   const [selectedKey, setSelectedKey] = useState(slides[0]?.key);
   const touchX = useRef<number | null>(null);
   const current = Math.max(0, slides.findIndex(slide => slide.key === selectedKey));
   const change = (step: number) => setSelectedKey(slides[(current + step + slides.length) % slides.length].key);
   const slide = slides[current];
   if (!slide) return null;
+  const imageAuthor = slide.author ?? slide.fallbackAuthor;
   const content = <><img src={slide.image} alt={`${name} · ${current + 1}/${slides.length}`} loading={detail ? "eager" : "lazy"} />
     {detail ? <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div> : <span className="image-overlay" />}
+    {detail && slide.image && imageAuthor && <div className="food-photo-author">
+      {imageAuthor.avatarUrl ? <img src={imageAuthor.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="food-photo-avatar">{imageAuthor.displayName.slice(0, 1)}</span>}
+      <strong>{imageAuthor.displayName}</strong><span aria-hidden="true">·</span><time dateTime={imageAuthor.createdAt}>{relativeDate(imageAuthor.createdAt)}</time>
+    </div>}
     {slide.body && <span className={detail ? "photo-caption" : "food-quote-overlay"}>“{slide.body}”</span>}</>;
   return <div className="food-gallery" role="group" aria-label={`${name} · ${slides.length} слайд`}>
     <div className="gallery-stage" onTouchStart={event => { touchX.current = event.touches[0].clientX; }} onTouchEnd={event => {
@@ -1082,6 +1151,7 @@ function FoodGallery({ slides, name, detail = false, onOpen }: { slides: FoodSli
     }}>
       {slide.image ? (onOpen ? <button className="food-image" type="button" onClick={onOpen} aria-label={`${name} дэлгэрэнгүй`}>{content}</button> : <div className="detail-photo">{content}</div>)
         : slide.author && <OriginalReview review={slide.author} label={slide.original ? "Анхны шүүмж" : "Өндөр саналтай сэтгэгдэл"} />}
+      {onToggleSave && <button className="save-food-button" type="button" aria-label={saved ? `${name} хадгалснаас хасах` : `${name} хадгалах`} aria-pressed={Boolean(saved)} disabled={saving} onClick={onToggleSave}><HeartIcon /></button>}
       {slides.length > 1 && slide.image && <><button type="button" className="gallery-prev" aria-label="Өмнөх слайд" onClick={() => change(-1)}>‹</button><button type="button" className="gallery-next" aria-label="Дараах слайд" onClick={() => change(1)}>›</button></>}
     </div>
     {slides.length > 1 && <div className="gallery-dots" aria-label="Слайд сонгох">{slides.map((item, i) => <button key={item.key} type="button" aria-label={`${i + 1}-р слайд`} aria-pressed={i === current} onClick={() => setSelectedKey(item.key)}><span /></button>)}</div>}
@@ -1098,10 +1168,10 @@ function OriginalReview({ review, label = "Анхны шүүмж" }: { review: N
   </section>;
 }
 
-function FoodCard({ food, location, onOpen, onReaction, onShare, selected, busy }: { selected?: "up" | "down"; busy?: boolean; food: Food; location: UserLocation | null; onOpen: () => void; onReaction: (reaction: "up" | "down") => void; onShare: () => void }) {
+function FoodCard({ food, location, onOpen, onReaction, onShare, selected, busy, saved, saving, onToggleSave, showReactions = true }: { selected?: "up" | "down"; busy?: boolean; food: Food; location: UserLocation | null; onOpen: () => void; onReaction?: (reaction: "up" | "down") => void; onShare?: () => void; saved?: boolean; saving?: boolean; onToggleSave: () => void; showReactions?: boolean }) {
   return <article className="food-card">
     <div className="food-card-copy"><h3 className="food-card-title"><button className="food-title-link" onClick={onOpen}>{food.restaurant.replace(" · Жишээ мэдээлэл", "")} - {food.name}</button></h3><p className="food-price-line">{money(food.priceMin, food.priceMax)}</p></div>
-    <FoodGallery slides={foodGallerySlides(food)} name={food.name} onOpen={onOpen} />
+    <FoodGallery slides={foodGallerySlides(food)} name={food.name} onOpen={onOpen} saved={saved} saving={saving} onToggleSave={onToggleSave} />
     <div className="food-card-copy food-card-footer">
       <a className="food-card-meta location-link" href={foodMapsUrl(food)} target="_blank" rel="noopener noreferrer" aria-label={`${food.address || food.city || food.restaurant} — Google Maps дээр харах`}>
         <FoodIcon name="location" />
@@ -1110,7 +1180,7 @@ function FoodCard({ food, location, onOpen, onReaction, onShare, selected, busy 
           <strong>{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</strong>
         </div>
       </a>
-      <div className="food-card-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={selected === "up"} disabled={busy} onClick={() => onReaction("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={selected === "down"} disabled={busy} onClick={() => onReaction("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>
+      {showReactions && <div className="food-card-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={selected === "up"} disabled={busy} onClick={() => onReaction?.("up")}><FoodIcon name="upvote" /> {food.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={selected === "down"} disabled={busy} onClick={() => onReaction?.("down")}><FoodIcon name="downvote" /> {food.downvotes ?? 0}</button><button onClick={onOpen}><FoodIcon name="comment" /> {food.commentCount ?? 0}</button><span className="reaction-spacer" /><button onClick={onShare} aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо"><FoodIcon name="share" /> {food.demo ? 0 : food.shareCount ?? "—"}</button></div>}
     </div>
   </article>;
 }
