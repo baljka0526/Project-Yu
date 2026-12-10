@@ -56,6 +56,19 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
     return () => { searchAbortRef.current?.abort(); map.remove(); mapRef.current = null; pinRef.current = null; };
   }, []);
 
+  useEffect(() => {
+    setPoint(initial);
+    if (!initial) { pinRef.current?.remove(); pinRef.current = null; return; }
+    if (!mapRef.current) return;
+    mapRef.current.setView([initial.latitude, initial.longitude], 16);
+    if (pinRef.current) pinRef.current.setLatLng([initial.latitude, initial.longitude]);
+    else pinRef.current = L.circleMarker([initial.latitude, initial.longitude], {
+      radius: 11, color: "#fff", weight: 3, fillColor: "#ed6e4a", fillOpacity: 1,
+    }).addTo(mapRef.current);
+  }, [initial?.latitude, initial?.longitude]);
+
+  useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
+
   function choose(point: MapLocation, place?: Place) {
     setPoint(point);
     setChosenPlace(place);

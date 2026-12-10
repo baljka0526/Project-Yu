@@ -71,6 +71,32 @@ const discoveryTabs = [
 
 const locationMaxAge = 5 * 60 * 1000;
 
+function readResultsState() {
+  const params = new URLSearchParams(window.location.search);
+  const price = Number(params.get("maxPrice"));
+  const distance = Number(params.get("maxDistance"));
+  return {
+    query: params.get("query") ?? "",
+    maxPrice: price === 20000 || price === 40000 ? price : null,
+    maxDistance: distance === 5 || distance === 15 || distance === 30 ? distance : null,
+    tab: params.get("sort") === "budget" ? "budget" as DiscoveryTab : "nearby" as DiscoveryTab,
+  };
+}
+
+function resultsPath(query: string, maxPrice: number | null, maxDistance: number | null, tab: DiscoveryTab) {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("query", query.trim());
+  if (maxPrice != null) params.set("maxPrice", String(maxPrice));
+  if (maxDistance != null) params.set("maxDistance", String(maxDistance));
+  if (tab !== "nearby") params.set("sort", tab);
+  return `/results${params.size ? `?${params}` : ""}`;
+}
+
+function mongolianDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : `${date.getFullYear()} оны ${date.getMonth() + 1} сарын ${date.getDate()}`;
+}
+
 function isRecentLocation(location: UserLocation | null) {
   return location?.timestamp != null && location.latitude != null && location.longitude != null
     && Date.now() - location.timestamp <= locationMaxAge;
@@ -147,10 +173,23 @@ export default function App() {
       return saved?.latitude == null || isRecentLocation(saved) ? saved : null;
     } catch { return null; }
   });
-  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("query") ?? "");
-  const [maxPrice, setMaxPrice] = useState<number | null>(null);
-  const [maxDistance, setMaxDistance] = useState<number | null>(null);
-  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>("nearby");
+  const [query, setQuery] = useState(() => readResultsState().query);
+  const [maxPrice, setMaxPrice] = useState<number | null>(() => readResultsState().maxPrice);
+  const [maxDistance, setMaxDistance] = useState<number | null>(() => readResultsState().maxDistance);
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>(() => readResultsState().tab);
+  useEffect(() => {
+    const restore = () => {
+      const state = readResultsState();
+      setQuery(state.query); setMaxPrice(state.maxPrice); setMaxDistance(state.maxDistance); setDiscoveryTab(state.tab);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  useEffect(() => {
+    if (route.screen !== "results") return;
+    const path = resultsPath(query, maxPrice, maxDistance, discoveryTab);
+    if (`${window.location.pathname}${window.location.search}` !== path) window.history.replaceState({}, "", path);
+  }, [route.screen, query, maxPrice, maxDistance, discoveryTab]);
   const [isLocating, setIsLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
@@ -201,9 +240,11 @@ export default function App() {
   const [manualLocation, setManualLocation] = useState(() => Boolean(reviewDraft?.manualLocation));
   const [reviewBody, setReviewBody] = useState(() => reviewDraft?.body ?? "");
   const [mapsUrl,setMapsUrl]=useState(() => reviewDraft?.mapsUrl ?? "");
+  const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantSuggestion | null>(null);
+  const [restaurantChanged, setRestaurantChanged] = useState(false);
 
   const activeFood = (detailFood?.id === route.foodId ? detailFood : null) ?? foods.find((food) => food.id === route.foodId) ?? null;
-  const reviewMapPoint = parseGoogleMapsLocation(mapsUrl) ?? (activeFood?.latitude != null && activeFood.longitude != null ? { latitude: activeFood.latitude, longitude: activeFood.longitude } : null);
+  const reviewMapPoint = parseGoogleMapsLocation(mapsUrl) ?? (!restaurantChanged && activeFood?.latitude != null && activeFood.longitude != null ? { latitude: activeFood.latitude, longitude: activeFood.longitude } : null);
   const firstReview = useMemo(() => reviews.filter(review => review.foodId === activeFood?.id)
     .reduce<Review | null>((first, review) => !first || new Date(review.createdAt) < new Date(first.createdAt) ? review : first, null), [reviews, activeFood?.id]);
   const detailSlides = activeFood ? foodGallerySlides({ ...activeFood,
@@ -661,7 +702,7 @@ export default function App() {
             <button className="text-action" disabled={isLocating} onClick={askLocation}>Байршлаа ашиглах</button>
           </div>
         )}
-        {showingRecommendations && <p className="discovery-notice" role="status">Хайлтын нөхцөлд тохирох хоол олдсонгүй. Өндөр үнэлгээтэй хоолнуудаас санал болгож байна.</p>}
+        {showingRecommendations && <div className="recommendation-notice" role="status"><strong>{route.screen === "results" ? "Хайлтад тохирох хоол олдсонгүй" : "Одоогоор эрэмбэлэх хоол олдсонгүй"}</strong><p>{route.screen === "results" ? "Доорх нь өндөр үнэлгээтэй бусад хоолнууд. Таны хайлтын үг, үнэ, байршлын шүүлтүүрт тохирохгүй байж болно." : "Доорх нь өндөр үнэлгээтэй бусад хоолнууд."}</p></div>}
         {feedState.error && <div className="feed-message" role="alert"><p>{feedState.error}</p><button className="secondary-button" type="button" onClick={()=>feedState.hasMore ? void loadMoreFoods() : setFeedRetry(value=>value+1)}>Дахин оролдох</button></div>}
         {feedState.loading ? <div className="feed-loading" role="status" aria-live="polite">Хоолнуудыг ачаалж байна…</div> : visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
@@ -721,7 +762,7 @@ export default function App() {
         <div className="filter-panel">
           <div className="filter-group"><h2>Үнэ</h2><div className="filter-options"><button type="button" className={maxPrice === null ? "selected" : ""} aria-pressed={maxPrice === null} onClick={() => setMaxPrice(null)}>Хамаагүй</button><button type="button" className={maxPrice === 20000 ? "selected" : ""} aria-pressed={maxPrice === 20000} onClick={() => setMaxPrice(20000)}>₮20,000 хүртэл</button><button type="button" className={maxPrice === 40000 ? "selected" : ""} aria-pressed={maxPrice === 40000} onClick={() => setMaxPrice(40000)}>₮40,000 хүртэл</button></div></div>
           <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button type="button" className={maxDistance === null ? "selected" : ""} aria-pressed={maxDistance === null} onClick={() => setMaxDistance(null)}>Хамаагүй</button><button type="button" className={maxDistance === 5 ? "selected" : ""} aria-pressed={maxDistance === 5} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button type="button" className={maxDistance === 15 ? "selected" : ""} aria-pressed={maxDistance === 15} onClick={() => setMaxDistance(15)}>15 мин алхах</button><button type="button" className={maxDistance === 30 ? "selected" : ""} aria-pressed={maxDistance === 30} onClick={() => setMaxDistance(30)}>+15 мин алхах</button></div></div>
-          <button className="primary-button full-button" onClick={() => navigate("/results")}>Хайх</button>
+          <button className="primary-button full-button" onClick={() => navigate(resultsPath(query, maxPrice, maxDistance, discoveryTab))}>Хайх</button>
         </div>
       </main>}
 
@@ -789,7 +830,7 @@ export default function App() {
       </main>}
 
       {route.screen === "my-reviews" && <MyReviews onDeleted={refreshFoodData} user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
-      {route.screen === "saved" && <SavedFoods user={profileUser} ids={savedIds} listState={savedListState} location={location} onNavigate={navigate} onLogin={() => void authWithGoogle("/saved")} onToggleSave={toggleSavedFood} savingFoodId={savingFoodId} />}
+      {route.screen === "saved" && <SavedFoods user={profileUser} ids={savedIds} listState={profileUser && savedFoods.userId !== profileUser.id && savedListState !== "error" ? "loading" : savedListState} location={location} onNavigate={navigate} onLogin={() => void authWithGoogle("/saved")} onToggleSave={toggleSavedFood} savingFoodId={savingFoodId} />}
 
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
@@ -804,14 +845,22 @@ export default function App() {
           <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
-            onSelect={() => { setReviewErrors(current => ({ ...current, restaurant: "" })); }} />
+            onNameChange={() => { setRestaurantChanged(true); setSelectedRestaurant(null); setMapsUrl(""); setReviewAddress(""); setManualLocation(false); }}
+            onSelect={(restaurant) => {
+              setSelectedRestaurant(restaurant);
+              setReviewAddress(restaurant.address || restaurant.city || "");
+              setMapsUrl(restaurant.latitude != null && restaurant.longitude != null ? googleMapsSearchUrl(`${restaurant.latitude},${restaurant.longitude}`) : "");
+              setManualLocation(restaurant.latitude == null || restaurant.longitude == null);
+              setReviewErrors(current => ({ ...current, restaurant: "", address: "" }));
+            }} />
           <Field label="Хоолны үнэ" errorId="price-error" error={reviewErrors.price}><div className="price-input"><span aria-hidden="true">₮</span><input name="price" type="text" inputMode="numeric" autoComplete="off" required
             defaultValue={formatPriceInput(reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : ""))}
             onInput={event => formatPriceWhileTyping(event.currentTarget)}
             aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 1,000" /></div></Field>
           <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох</span>
             <p className="helper-copy">Газраа газрын зураг дээр тэмдэглэвэл ойр газрын хайлтад харагдана.</p>
-            <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
+            {selectedRestaurant && <p className="helper-copy" role="status">{selectedRestaurant.latitude != null && selectedRestaurant.longitude != null ? `“${selectedRestaurant.name}” газрын хадгалсан байршлыг сонголоо. Хүсвэл газрын зураг дээр өөрчилж болно.` : `“${selectedRestaurant.name}” газрын зурагт цэггүй байна. Газрын зураг дээр байршлыг нь сонгоно уу.`}</p>}
+            <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={selectedRestaurant?.name ?? reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
               setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
               setManualLocation(!place || !(place.address || place.city));
             }} /></Suspense>
@@ -928,8 +977,8 @@ function validateReviewFields(values: FormData, files: File[]): Record<string, s
   return errors;
 }
 
-function RestaurantSearch({ initialName, initialId, error, onSelect }: {
-  initialName: string; initialId?: string; error?: string; onSelect: (restaurant: RestaurantSuggestion) => void;
+function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChange }: {
+  initialName: string; initialId?: string; error?: string; onSelect: (restaurant: RestaurantSuggestion) => void; onNameChange: () => void;
 }) {
   const [value, setValue] = useState(initialName);
   const [selectedId, setSelectedId] = useState(initialId ?? "");
@@ -960,7 +1009,7 @@ function RestaurantSearch({ initialName, initialId, error, onSelect }: {
       aria-controls="restaurant-options" aria-activedescendant={highlighted >= 0 ? `restaurant-option-${highlighted}` : undefined}
       aria-invalid={Boolean(error)} aria-describedby="restaurant-error" autoComplete="off" required minLength={2} maxLength={120}
       value={value} placeholder="Хоолны газрын нэрээр хайх" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-      onChange={event => { setValue(event.target.value); setSelectedId(""); setOpen(true); setHighlighted(-1); }}
+      onChange={event => { setValue(event.target.value); setSelectedId(""); setOpen(true); setHighlighted(-1); onNameChange(); }}
       onKeyDown={event => {
         if (event.key === "Escape") { setOpen(false); return; }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -1021,20 +1070,22 @@ function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onTog
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const idsKey = ids.join(",");
+  const requestKey = `${user?.id ?? ""}:${idsKey}`;
+  const [loadedKey, setLoadedKey] = useState("");
   useEffect(() => {
     let cancelled = false;
     if (!user || !ids.length) { setItems([]); setLoading(false); return; }
     setLoading(true); setError(false);
     loadFoodCards(ids).then(cards => {
-      if (!cancelled) setItems(ids.map(id => cards.find(card => card.id === id)).filter((food): food is Food => Boolean(food)));
-    }).catch(() => { if (!cancelled) setError(true); })
+      if (!cancelled) { setItems(ids.map(id => cards.find(card => card.id === id)).filter((food): food is Food => Boolean(food))); setLoadedKey(requestKey); }
+    }).catch(() => { if (!cancelled) { setError(true); setLoadedKey(requestKey); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user?.id, idsKey]);
   return <main className="page-wrap subpage saved-page">
     <h1>Хадгалсан</h1>
     {!user ? <div className="empty-state"><p>Хадгалсан хоолуудаа харахын тулд нэвтэрнэ үү.</p><button className="text-action" onClick={onLogin}>Google-ээр нэвтрэх</button></div>
-      : listState === "loading" || loading ? <p role="status">Хадгалсан хоолнуудыг ачаалж байна…</p>
+      : listState === "loading" || loading || (ids.length > 0 && loadedKey !== requestKey && !error) ? <p role="status">Хадгалсан хоолнуудыг ачаалж байна…</p>
       : listState === "error" || error ? <p role="alert">Хадгалсан хоолнуудыг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
       : !items.length ? <div className="empty-state"><p>Одоогоор хадгалсан хоол алга.</p><button className="text-action" onClick={() => onNavigate("/")}>Хоол үзэх</button></div>
       : <div className="my-review-list">{items.map(food => <article className={`my-review-card saved-food-card ${food.photo ? "has-image" : ""}`} key={food.id}>
@@ -1086,7 +1137,7 @@ function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null
       : !items.length ? <div className="empty-state"><p>Та одоогоор шүүмж бичээгүй байна.</p><button className="text-action" onClick={() => onNavigate("/review")}>Шинэ шүүмж бичих</button></div>
       : <div className="my-review-list">{items.map(item => <article className={`my-review-card ${item.imageUrl ? "has-image" : ""}`} key={item.id}>
         {item.imageUrl && <img className="my-review-image" src={item.imageUrl} alt="Шүүмжийн зураг" loading="lazy" />}
-        <div className="my-review-content"><div className="my-review-heading"><button onClick={() => onNavigate(`/food/${encodeURIComponent(item.foodId)}`)}>{item.restaurant} — {item.foodName}</button><time dateTime={item.createdAt}>{new Intl.DateTimeFormat("mn-MN", { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div>
+        <div className="my-review-content"><div className="my-review-heading"><button onClick={() => onNavigate(`/food/${encodeURIComponent(item.foodId)}`)}>{item.restaurant} — {item.foodName}</button><time dateTime={item.createdAt}>{mongolianDate(item.createdAt)}</time></div>
         <p>{item.body}</p>
         <div className="my-review-footer"><div className="my-review-stats">
           <span aria-label={`${item.upvotes} дээш санал`}><FoodIcon name="upvote" />{item.upvotes}</span>

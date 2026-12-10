@@ -63,6 +63,19 @@ function GooglePickerMap({ initial, initialQuery, onPick, libraries, onMapError 
     } catch { onMapError(); }
   }, []);
 
+  useEffect(() => {
+    setPoint(initial);
+    if (!initial) { markerRef.current?.setMap(null); markerRef.current = null; return; }
+    if (!mapRef.current) return;
+    const position = { lat: initial.latitude, lng: initial.longitude };
+    mapRef.current.panTo(position);
+    mapRef.current.setZoom(16);
+    if (markerRef.current) markerRef.current.setPosition(position);
+    else markerRef.current = new google.maps.Marker({ map: mapRef.current, position });
+  }, [initial?.latitude, initial?.longitude]);
+
+  useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
+
   function choose(selected: MapLocation, place?: PickerPlace) {
     setPoint(selected); setChosenPlace(place); setMessage("");
     onPick(selected, place);

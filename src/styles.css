@@ -318,6 +318,9 @@ a { color: inherit; }
 .discovery-tabs button[aria-selected="true"] { background: #ddebf9; }
 .discovery-notice { margin: 16px 0; color: var(--muted); font-size: 14px; }
 .discovery-notice p { margin: 0; }
+.recommendation-notice { margin: 16px 0; padding: 14px 16px; border-left: 4px solid var(--orange, #ed6e4a); background: #fff3ef; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.recommendation-notice strong { display: block; font-size: 16px; }
+.recommendation-notice p { margin: 4px 0 0; }
 .food-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0 -16px; }
 .food-card { background: #fff; border: 0; border-bottom: 1px solid var(--line); }
 .food-card-copy { padding: 16px; }
