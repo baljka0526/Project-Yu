@@ -841,7 +841,7 @@ a { color: inherit; }
 .location-picker-results button:hover:not(:disabled) { background: #eaf2f8; }
 .location-picker-results button:disabled { cursor: default; opacity: .55; }
 .location-picker-results span { color: var(--muted); font-size: 12px; }
-.location-picker-map-wrap { position: relative; }
+.location-picker-map-wrap { position: relative; isolation: isolate; }
 .location-picker-map { width: 100%; height: clamp(280px, 40vw, 400px); background: #e5ebeb; }
 .location-picker-locate { position: absolute; z-index: 500; top: 12px; right: 12px; min-height: 36px; border: 1px solid var(--line); background: white; padding: 6px 10px; box-shadow: 0 2px 8px #1b273224; font-size: 13px; }
 .location-picker-status { min-height: 18px; margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
