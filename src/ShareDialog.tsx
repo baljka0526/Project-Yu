@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import logo from "../Logo_Transparent.svg";
 import linkIcon from "../Link.svg";
 import instagramIcon from "../Instagram.svg";
 import facebookIcon from "../Facebook.svg";
 import messengerIcon from "../Messenger.svg";
-import locationIcon from "../location_on.svg";
-import upvoteIcon from "./assets/vote-up.svg";
 import type { Food } from "./types";
 import { makeShareCard } from "./lib/share-card";
 import { recordFoodShare } from "./lib/repository";
@@ -26,7 +23,8 @@ function downloadImage(file: File) {
 export function ShareDialog({ food, onClose, onCount }: { food: Food; onClose: () => void; onCount: (count: number) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const events = useRef(new Map<Channel, string>());
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [card, setCard] = useState<{ file: File; previewUrl: string } | null>(null);
+  const imageFile = card?.file;
   const [imageError, setImageError] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState<Channel | null>(null);
@@ -45,9 +43,18 @@ export function ShareDialog({ food, onClose, onCount }: { food: Food; onClose: (
   }, []);
   useEffect(() => {
     let active = true;
-    makeShareCard(food).then(file => { if (active) setImageFile(file); })
-      .catch(() => { if (active) setImageError(true); });
-    return () => { active = false; };
+    let previewUrl: string | undefined;
+    setCard(null);
+    setImageError(false);
+    makeShareCard(food).then(file => {
+      if (!active) return;
+      previewUrl = URL.createObjectURL(file);
+      setCard({ file, previewUrl });
+    }).catch(() => { if (active) setImageError(true); });
+    return () => {
+      active = false;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
   }, [food]);
   useEffect(() => {
     if (!message) return;
@@ -97,12 +104,9 @@ export function ShareDialog({ food, onClose, onCount }: { food: Food; onClose: (
   return <dialog ref={dialog} className="share-dialog" aria-labelledby="share-dialog-title" onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="share-dialog-content">
       <div className="share-dialog-heading"><h2 id="share-dialog-title">Хуваалцах</h2><button autoFocus className="icon-button" type="button" aria-label="Хуваалцах цонхыг хаах" onClick={onClose}>×</button></div>
-      <div className="share-card-preview" role="img" aria-label={`${title} хоолны хуваалцах карт`}>
-        <div className={`share-card-photo ${food.photo ? "" : "share-card-photo-empty"}`} style={food.photo ? { backgroundImage: `linear-gradient(0deg, #1b2732e8, transparent 55%), url(${JSON.stringify(food.photo)})` } : undefined}>
-          <span>“{food.quote.trim() || food.originalReview?.body || ""}”</span>
-        </div>
-        <div className="share-card-body"><strong>{title}</strong><div className="share-card-address"><img src={locationIcon} alt="" />{food.address && food.address !== "Хаяг баталгаажаагүй" ? food.address : food.city}</div><div className="share-card-bottom"><span className="share-card-votes"><img src={upvoteIcon} alt="" />{food.upvotes ?? 0}</span><img src={logo} alt="TasteChek" /></div></div>
-      </div>
+      {card
+        ? <img className="share-card-preview" src={card.previewUrl} width={1080} height={1620} alt={`${title} хоолны хуваалцах карт`} />
+        : !imageError && <div className="share-card-preview share-card-placeholder" aria-hidden="true" />}
       <div className="share-platforms" aria-label="Хуваалцах сонголтууд">
         <button type="button" disabled={Boolean(busy)} onClick={async () => { setBusy("copy"); try { await navigator.clipboard.writeText(url); setMessage("Холбоос хууллаа."); setFallbackUrl(""); void track("copy", "copy"); } catch { setMessage("Холбоос хуулж чадсангүй."); } finally { setBusy(null); } }}><span className="share-platform-mark link-mark" aria-hidden="true"><img src={linkIcon} alt="" /></span><span>Линк<br />хуулах</span></button>
         <button type="button" disabled={Boolean(busy) || !imageFile} onClick={() => void shareImage("story")}><span className="share-platform-mark instagram-mark" aria-hidden="true"><img src={instagramIcon} alt="" /></span><span>Story</span></button>
