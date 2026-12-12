@@ -94,6 +94,7 @@ function GooglePickerMap({ initial, initialQuery, onPick, libraries, onMapError 
     try {
       tokenRef.current ??= new libraries.places.AutocompleteSessionToken();
       const { suggestions } = await libraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+        includedRegionCodes: ["mn"],
         input, sessionToken: tokenRef.current, locationBias: mapRef.current?.getBounds() ?? undefined,
       });
       if (currentRequest !== requestId.current) return;

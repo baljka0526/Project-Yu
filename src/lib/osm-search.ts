@@ -23,6 +23,7 @@ export function parsePhotonPlaces(value: unknown): OpenStreetMapPlace[] {
     const coordinates = feature?.geometry?.coordinates;
     const props = feature?.properties;
     if (!Array.isArray(coordinates) || !props) return [];
+    if (string(props.countrycode).toUpperCase() !== "MN") return [];
     if (typeof coordinates[0] !== "number" || typeof coordinates[1] !== "number") return [];
     const longitude = coordinates[0];
     const latitude = coordinates[1];
@@ -43,6 +44,7 @@ export async function searchOpenStreetMap(query: string, near: MapLocation, sign
   if (cached && cached.expiresAt > Date.now()) return cached.places;
   const url = new URL(endpoint);
   url.searchParams.set("q", term);
+  url.searchParams.set("countrycode", "MN");
   url.searchParams.set("limit", "6");
   url.searchParams.set("lat", String(near.latitude));
   url.searchParams.set("lon", String(near.longitude));
