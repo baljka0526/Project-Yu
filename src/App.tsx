@@ -883,7 +883,7 @@ export default function App() {
             const error = validateReviewFields(new FormData(event.currentTarget), selectedImages)[name] ?? "";
             setReviewErrors(current => ({ ...current, [name]: error }));
           }}>
-          <Field label="Хоолны нэр" errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
+          <Field label="Хоолны нэр" required errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
             onNameChange={() => { setRestaurantChanged(true); setSelectedRestaurant(null); setMapsUrl(""); setReviewAddress(""); setManualLocation(false); }}
@@ -894,24 +894,24 @@ export default function App() {
               setManualLocation(restaurant.latitude == null || restaurant.longitude == null);
               setReviewErrors(current => ({ ...current, restaurant: "", address: "" }));
             }} />
-          <Field label="Хоолны үнэ" errorId="price-error" error={reviewErrors.price}><div className="price-input"><span aria-hidden="true">₮</span><input name="price" type="text" inputMode="numeric" autoComplete="off" required
+          <Field label="Хоолны үнэ" required errorId="price-error" error={reviewErrors.price}><div className="price-input"><span aria-hidden="true">₮</span><input name="price" type="text" inputMode="numeric" autoComplete="off" required
             defaultValue={formatPriceInput(reviewDraft?.price ?? (activeFood && activeFood.priceMin > 0 ? String(activeFood.priceMin) : ""))}
             onInput={event => formatPriceWhileTyping(event.currentTarget)}
             aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 1,000" /></div></Field>
-          <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох</span>
+          <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох{manualLocation && <RequiredMark />}</span>
             {selectedRestaurant && <p className="helper-copy" role="status">{selectedRestaurant.latitude != null && selectedRestaurant.longitude != null ? `“${selectedRestaurant.name}” газрын хадгалсан байршлыг сонголоо. Хүсвэл газрын зураг дээр өөрчилж болно.` : `“${selectedRestaurant.name}” газрын зурагт цэггүй байна. Газрын зураг дээр байршлыг нь сонгоно уу.`}</p>}
             <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={selectedRestaurant?.name ?? reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
               setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
               setManualLocation(!place || !(place.address || place.city));
             }} /></Suspense>
             {reviewMapPoint && <p className="helper-copy map-selected-point">Сонгосон цэг: {reviewMapPoint.latitude.toFixed(5)}, {reviewMapPoint.longitude.toFixed(5)}</p>}
-            <Field label="Хаягийн тайлбар" errorId="address-error" error={reviewErrors.address}><input name="address" value={reviewAddress} onChange={event => setReviewAddress(event.target.value)} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" placeholder="Хэн ч уншсан ойлгомжтой байдлаар тайлбарлаарай" required={manualLocation} /></Field>
+            <Field label="Хаягийн тайлбар" required={manualLocation} errorId="address-error" error={reviewErrors.address}><input name="address" value={reviewAddress} onChange={event => setReviewAddress(event.target.value)} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" placeholder="Хэн ч уншсан ойлгомжтой байдлаар тайлбарлаарай" required={manualLocation} /></Field>
           </div>
           <div className="field-block"><span>Шошго нэмэх</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
-          <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea aria-label="Сэтгэгдэл" aria-invalid={Boolean(reviewErrors.body)} aria-describedby="body-error" name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input name="image" aria-label="Шүүмжийн зураг нэмэх" aria-describedby="review-images-error" aria-invalid={Boolean(reviewErrors.image)} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+          <div className="field-block comment-field"><label htmlFor="review-body">Сэтгэгдэл<RequiredMark /></label><div className="comment-box"><textarea id="review-body" aria-invalid={Boolean(reviewErrors.body)} aria-describedby={reviewErrors.body ? "body-error" : undefined} name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} required minLength={10} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input name="image" aria-label="Шүүмжийн зураг нэмэх" aria-describedby="review-images-error" aria-invalid={Boolean(reviewErrors.image)} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => {
               const next = [...selectedImages, ...Array.from(event.target.files ?? [])];
               const error = validateReviewImages(next);
-              setReviewErrors(current => ({ ...current, image: error, body: "" }));
+              setReviewErrors(current => ({ ...current, image: error }));
               if (!error) setSelectedImages(next);
               event.target.value = "";
             }} /><span><Icon name="image" />Зураг оруулах ({selectedImages.length}/5)</span></label><ReviewImagePreviews files={selectedImages} onRemove={index => { setSelectedImages(files => files.filter((_, i) => i !== index)); setReviewErrors(current => ({ ...current, image: "" })); }} /></div></div>
@@ -919,8 +919,10 @@ export default function App() {
           {reviewErrors.image && <p id="review-images-error" className="field-error" role="alert">{reviewErrors.image}</p>}
           {reviewDraft?.imageName && !selectedImages.length && <p className="helper-copy">Google нэвтрэхэд зураг дагалдаж ирэхгүй тул “{reviewDraft.imageName}”-ээ дахин сонгоно уу.</p>}
           <span className="character-count">{reviewBody.length} / 500</span>
-          <button className="primary-button full-button" type="submit" disabled={saving}>{saving ? publicationProgress || "Нийтэлж байна…" : "Шүүмж нийтлэх"}</button>
-          <button type="button" className="secondary-button full-button" onClick={() => activeFood ? navigate(`/food/${encodeURIComponent(activeFood.id)}`) : navigate("/")}>Болих</button>
+          <div className="review-form-actions">
+            <button type="button" className="secondary-button full-button" onClick={() => activeFood ? navigate(`/food/${encodeURIComponent(activeFood.id)}`) : navigate("/")}>Болих</button>
+            <button className="primary-button full-button" type="submit" disabled={saving}>{saving ? publicationProgress || "Нийтэлж байна…" : "Шүүмж нийтлэх"}</button>
+          </div>
         </form>
       </main>}
 
@@ -1015,8 +1017,8 @@ function validateReviewFields(values: FormData, files: File[]): Record<string, s
   const price = String(values.get("price") ?? "").replaceAll(",", "").trim();
   if (!/^[0-9]+$/.test(price) || !Number.isSafeInteger(Number(price)) || Number(price) < 1 || Number(price) > 2147483647) errors.price = "Үнийг төгрөгөөр, 0-ээс их бүхэл тоогоор оруулна уу.";
   const body = String(values.get("body") ?? "").trim();
-  if (!body && !files.length) errors.body = "Сэтгэгдэл бичих эсвэл зураг нэмнэ үү.";
-  else if (body && (body.length < 10 || body.length > 500)) errors.body = "Сэтгэгдэл 10–500 тэмдэгттэй байх ёстой.";
+  if (!body) errors.body = "Сэтгэгдлээ бичнэ үү.";
+  else if (body.length < 10 || body.length > 500) errors.body = "Сэтгэгдэл 10–500 тэмдэгттэй байх ёстой.";
   const imageError = validateReviewImages(files);
   if (imageError) errors.image = imageError;
   return errors;
@@ -1049,7 +1051,7 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
   };
   const expanded = open && Boolean(value.trim()) && !selectedId;
   return <div className="field-block restaurant-search">
-    <label htmlFor="restaurant-name">Хоолны газрын нэр</label>
+    <label htmlFor="restaurant-name">Хоолны газрын нэр<RequiredMark /></label>
     <input id="restaurant-name" name="restaurant" role="combobox" aria-autocomplete="list" aria-expanded={expanded}
       aria-controls="restaurant-options" aria-activedescendant={highlighted >= 0 ? `restaurant-option-${highlighted}` : undefined}
       aria-invalid={Boolean(error)} aria-describedby="restaurant-error" autoComplete="off" required minLength={2} maxLength={120}
@@ -1384,7 +1386,9 @@ function NewTagButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Field({ label, children, error, errorId }: { label: string; children: ReactNode; error?: string; errorId?: string }) { return <label className="field-block"><span>{label}</span>{children}{error && <span className="field-error" id={errorId} role="alert">{error}</span>}</label>; }
+function RequiredMark() { return <span className="required-mark" aria-hidden="true"> *</span>; }
+
+function Field({ label, children, error, errorId, required }: { label: string; children: ReactNode; error?: string; errorId?: string; required?: boolean }) { return <label className="field-block"><span>{label}{required && <RequiredMark />}</span>{children}{error && <span className="field-error" id={errorId} role="alert">{error}</span>}</label>; }
 
 function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKeys, children }: {
   children: (thread: ThreadActions) => ReactNode; onVotesChanged: () => void; reviewThreadKeys: string[];

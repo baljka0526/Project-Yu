@@ -455,6 +455,9 @@ a { color: inherit; }
 .review-page .search-heading { margin-bottom: 18px; }
 .review-page .breadcrumb { margin-bottom: 16px; }
 .review-form { gap: 24px; }
+.review-form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 480px) { .review-form-actions { grid-template-columns: 1fr; } }
+.review-form .required-mark { color: var(--coral-dark); }
 .field-block { gap: 8px; font-size: 13px; }
 .field-block input, .field-block textarea { min-height: 40px; padding: 11px 14px; background: #eaebec; font-size: 13px; }
 .field-block textarea { min-height: 154px; padding: 14px; background: #f4f4f4; line-height: 1.4; }
