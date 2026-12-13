@@ -156,6 +156,6 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
     {results.length > 0 && <ul className="location-picker-results" aria-label="Олдсон газрууд">{results.map(place => <li key={place.id}><button type="button" disabled={place.latitude == null || place.longitude == null} onClick={() => { if (place.latitude != null && place.longitude != null) choose({ latitude: place.latitude, longitude: place.longitude }, place); }}><strong>{place.name}</strong><span>{place.address || place.city}{place.latitude == null || place.longitude == null ? " · Газрын зурагт цэггүй" : ""}</span></button></li>)}</ul>}
     </>}
     <div className="location-picker-map-wrap"><div className="location-picker-map" ref={mapElementRef} aria-label="Байршил сонгох газрын зураг" /><button className="location-picker-locate" type="button" disabled={locating} onClick={locate}>{locating ? "Тогтоож байна…" : "◎ Миний байршил"}</button></div>
-    {(message || !googlePreview) && <p className="location-picker-status" role="status">{message || (point ? `${chosenPlace?.name ? `${chosenPlace.name} · ` : ""}${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}` : "Газрын зураг дээр цэг дарж сонгоно уу.")}</p>}
+    {(message || (point && !googlePreview)) && <p className="location-picker-status" role="status">{message || (point && `${chosenPlace?.name ? `${chosenPlace.name} · ` : ""}${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`)}</p>}
   </div>;
 }

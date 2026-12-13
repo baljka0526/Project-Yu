@@ -70,6 +70,20 @@ const discoveryTabs = [
 ] as const;
 
 const locationMaxAge = 5 * 60 * 1000;
+const recentSearchesKey = "tastechek:recent-searches";
+const recentSearchesLimit = 6;
+const tagEmojis = ["😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"];
+
+function readRecentSearches(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(recentSearchesKey) ?? "[]");
+    return Array.isArray(stored)
+      ? stored.filter((term): term is string => typeof term === "string" && Boolean(term.trim())).slice(0, recentSearchesLimit)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function readResultsState() {
   const params = new URLSearchParams(window.location.search);
@@ -174,9 +188,23 @@ export default function App() {
     } catch { return null; }
   });
   const [query, setQuery] = useState(() => readResultsState().query);
+  const [recentSearches, setRecentSearches] = useState(readRecentSearches);
   const [maxPrice, setMaxPrice] = useState<number | null>(() => readResultsState().maxPrice);
   const [maxDistance, setMaxDistance] = useState<number | null>(() => readResultsState().maxDistance);
   const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>(() => readResultsState().tab);
+  function updateRecentSearches(terms: string[]) {
+    setRecentSearches(terms);
+    try { localStorage.setItem(recentSearchesKey, JSON.stringify(terms)); } catch { /* Keep history for this visit. */ }
+  }
+
+  function runSearch(text: string) {
+    const term = text.trim();
+    if (term) {
+      updateRecentSearches([term, ...recentSearches.filter(item => item.toLowerCase() !== term.toLowerCase())].slice(0, recentSearchesLimit));
+    }
+    setQuery(term);
+    navigate(resultsPath(term, maxPrice, maxDistance, discoveryTab));
+  }
   useEffect(() => {
     const restore = () => {
       const state = readResultsState();
@@ -186,6 +214,7 @@ export default function App() {
     return () => window.removeEventListener("popstate", restore);
   }, []);
   useEffect(() => {
+    if (route.screen === "search" && maxDistance === 30) setMaxDistance(null);
     if (route.screen !== "results") return;
     const path = resultsPath(query, maxPrice, maxDistance, discoveryTab);
     if (`${window.location.pathname}${window.location.search}` !== path) window.history.replaceState({}, "", path);
@@ -758,12 +787,24 @@ export default function App() {
 
       {route.screen === "search" && <main className="page-wrap subpage">
         <section className="search-heading"><p className="breadcrumb">Хайлт &gt; Шүүлтүүр</p><h1>Ямар хоол хайж байна?</h1></section>
+        <form onSubmit={event => { event.preventDefault(); runSearch(query); }}>
         <DiscoverySearch value={query} onChange={setQuery} autoFocus placeholder="Гоё тахиа ч юм уу..." />
+        {recentSearches.length > 0 && <section className="recent-searches" aria-labelledby="recent-searches-heading">
+          <h2 id="recent-searches-heading">Сүүлийн хайлтууд</h2>
+          <ul>{recentSearches.map(term => <li key={term}>
+            <button type="button" className="recent-search-term" onClick={() => runSearch(term)}>
+              <span className="recent-search-icon"><Icon name="history" /></span><span>{term}</span>
+            </button>
+            <button type="button" className="recent-search-icon" aria-label={`“${term}” хайлтыг устгах`}
+              onClick={() => updateRecentSearches(recentSearches.filter(item => item !== term))}><Icon name="close" /></button>
+          </li>)}</ul>
+        </section>}
         <div className="filter-panel">
           <div className="filter-group"><h2>Үнэ</h2><div className="filter-options"><button type="button" className={maxPrice === null ? "selected" : ""} aria-pressed={maxPrice === null} onClick={() => setMaxPrice(null)}>Хамаагүй</button><button type="button" className={maxPrice === 20000 ? "selected" : ""} aria-pressed={maxPrice === 20000} onClick={() => setMaxPrice(20000)}>₮20,000 хүртэл</button><button type="button" className={maxPrice === 40000 ? "selected" : ""} aria-pressed={maxPrice === 40000} onClick={() => setMaxPrice(40000)}>₮40,000 хүртэл</button></div></div>
-          <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button type="button" className={maxDistance === null ? "selected" : ""} aria-pressed={maxDistance === null} onClick={() => setMaxDistance(null)}>Хамаагүй</button><button type="button" className={maxDistance === 5 ? "selected" : ""} aria-pressed={maxDistance === 5} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button type="button" className={maxDistance === 15 ? "selected" : ""} aria-pressed={maxDistance === 15} onClick={() => setMaxDistance(15)}>15 мин алхах</button><button type="button" className={maxDistance === 30 ? "selected" : ""} aria-pressed={maxDistance === 30} onClick={() => setMaxDistance(30)}>+15 мин алхах</button></div></div>
-          <button className="primary-button full-button" onClick={() => navigate(resultsPath(query, maxPrice, maxDistance, discoveryTab))}>Хайх</button>
+          <div className="filter-group"><h2>Байршил</h2><div className="filter-options"><button type="button" className={maxDistance === null ? "selected" : ""} aria-pressed={maxDistance === null} onClick={() => setMaxDistance(null)}>Хамаагүй</button><button type="button" className={maxDistance === 5 ? "selected" : ""} aria-pressed={maxDistance === 5} onClick={() => setMaxDistance(5)}>5 мин алхах</button><button type="button" className={maxDistance === 15 ? "selected" : ""} aria-pressed={maxDistance === 15} onClick={() => setMaxDistance(15)}>15 мин алхах</button></div></div>
+          <button type="submit" className="primary-button full-button">Хайх</button>
         </div>
+        </form>
       </main>}
 
       {route.screen === "results" && <main className="page-wrap results-page">
@@ -858,7 +899,6 @@ export default function App() {
             onInput={event => formatPriceWhileTyping(event.currentTarget)}
             aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 1,000" /></div></Field>
           <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох</span>
-            <p className="helper-copy">Газраа газрын зураг дээр тэмдэглэвэл ойр газрын хайлтад харагдана.</p>
             {selectedRestaurant && <p className="helper-copy" role="status">{selectedRestaurant.latitude != null && selectedRestaurant.longitude != null ? `“${selectedRestaurant.name}” газрын хадгалсан байршлыг сонголоо. Хүсвэл газрын зураг дээр өөрчилж болно.` : `“${selectedRestaurant.name}” газрын зурагт цэггүй байна. Газрын зураг дээр байршлыг нь сонгоно уу.`}</p>}
             <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={selectedRestaurant?.name ?? reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
               setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
@@ -868,13 +908,13 @@ export default function App() {
             <Field label="Хаягийн тайлбар" errorId="address-error" error={reviewErrors.address}><input name="address" value={reviewAddress} onChange={event => setReviewAddress(event.target.value)} maxLength={240} aria-invalid={Boolean(reviewErrors.address)} aria-describedby="address-error" placeholder="Хэн ч уншсан ойлгомжтой байдлаар тайлбарлаарай" required={manualLocation} /></Field>
           </div>
           <div className="field-block"><span>Шошго нэмэх</span><p className="helper-copy">Шошго гэдэг нь тухайн хоолны үнэлгээг хэлнэ. Жишээ нь: Таалагдаагүй бол “Заваан амттай” гэдэг шошго нэмж болно.</p><div className="tag-list"><NewTagButton onClick={() => setShowTagForm(true)} />{detailTags.map((tag) => <button key={tag.id} type="button" className={`tag-vote ${tag.voted ? "is-voted" : ""}`} disabled={tagVoting} title={tag.voted ? "Саналаа буцаах" : "Санал өгөх"} aria-pressed={tag.voted} onClick={() => onTagVote(tag)}><span>{tag.emoji}</span><b>{tag.name}</b><small>{tag.votes}</small></button>)}</div></div>
-          <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea aria-label="Сэтгэгдэл" aria-invalid={Boolean(reviewErrors.body)} aria-describedby="body-error" name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input name="image" aria-label="Шүүмжийн зураг нэмэх" aria-describedby="review-images-help review-images-error" aria-invalid={Boolean(reviewErrors.image)} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+          <div className="field-block comment-field"><span>Сэтгэгдэл</span><div className="comment-box"><textarea aria-label="Сэтгэгдэл" aria-invalid={Boolean(reviewErrors.body)} aria-describedby="body-error" name="body" value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={500} placeholder="Тахиа нь халуун, шаржигнуур байсан. Өег багц ганцаараа идэхэд яг таарлаа." rows={3} /><label className="photo-upload"><input name="image" aria-label="Шүүмжийн зураг нэмэх" aria-describedby="review-images-error" aria-invalid={Boolean(reviewErrors.image)} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => {
               const next = [...selectedImages, ...Array.from(event.target.files ?? [])];
               const error = validateReviewImages(next);
               setReviewErrors(current => ({ ...current, image: error, body: "" }));
               if (!error) setSelectedImages(next);
               event.target.value = "";
-            }} /><span><Icon name="image" />Зураг оруулах ({selectedImages.length}/5)</span></label><ReviewImagePreviews files={selectedImages} onRemove={index => { setSelectedImages(files => files.filter((_, i) => i !== index)); setReviewErrors(current => ({ ...current, image: "" })); }} /></div><p className="helper-copy" id="review-images-help">Дээд тал нь 5 зураг · Зураг бүр 5 MB хүртэл · JPG, PNG, WebP</p></div>
+            }} /><span><Icon name="image" />Зураг оруулах ({selectedImages.length}/5)</span></label><ReviewImagePreviews files={selectedImages} onRemove={index => { setSelectedImages(files => files.filter((_, i) => i !== index)); setReviewErrors(current => ({ ...current, image: "" })); }} /></div></div>
           {reviewErrors.body && <p className="field-error" id="body-error" role="alert">{reviewErrors.body}</p>}
           {reviewErrors.image && <p id="review-images-error" className="field-error" role="alert">{reviewErrors.image}</p>}
           {reviewDraft?.imageName && !selectedImages.length && <p className="helper-copy">Google нэвтрэхэд зураг дагалдаж ирэхгүй тул “{reviewDraft.imageName}”-ээ дахин сонгоно уу.</p>}
@@ -901,7 +941,7 @@ export default function App() {
       </footer>
 
       {shareFood && <ShareDialog food={shareFood} onClose={() => setShareFood(null)} onCount={count => { setFoods(current => current.map(food => food.id === shareFood.id ? { ...food, shareCount: Math.max(food.shareCount ?? 0, count) } : food)); setDetailFood(current => current?.id === shareFood.id ? { ...current, shareCount: Math.max(current.shareCount ?? 0, count) } : current); }} />}
-      {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><TagNameField value={tagName} onChange={setTagName} onEmojiChange={setTagEmoji} /><div className="emoji-picker"><span>Тохирох эможи</span><p>Тохирох эможик сонгож шошгоо нэмээрэй</p><div>{[...new Set([tagEmoji, "😊", "😍", "😏", "🔥", "👍", "😐", "🤔", "👎", "😠", "🤢"])].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
+      {showTagForm && <Modal title="Шинэ шошго" onClose={() => setShowTagForm(false)}><form className="tag-modal-form" onSubmit={submitTag}><TagNameField value={tagName} onChange={setTagName} onEmojiChange={setTagEmoji} /><div className="emoji-picker"><span>Тохирох эможи</span><div>{[...new Set([...tagEmojis, tagEmoji])].map((emoji) => <button type="button" className={tagEmoji === emoji ? "selected" : ""} aria-pressed={tagEmoji === emoji} key={emoji} onClick={() => setTagEmoji(emoji)}>{emoji}</button>)}</div></div><button className="primary-button full-button" disabled={saving}>{saving ? "Нэмж байна…" : "Шошго нэмэх"}</button></form></Modal>}
       {showAuthHelp && <Modal title="Google нэвтрэлт" onClose={() => setShowAuthHelp(false)}><p className="modal-description">Google нэвтрэлтийг идэвхжүүлэхийн тулд Supabase URL болон Publishable key тохируулж, Google provider-ийг холбоно. Тохиргооны заавар README-д бий.</p><button className="primary-button full-button" onClick={() => setShowAuthHelp(false)}>Ойлголоо</button></Modal>}
       {reviewSuccess && activeFood && <div className="modal-backdrop success-backdrop"><section className="success-modal" role="dialog" aria-modal="true"><div className="success-icon"><Icon name="check" /></div><h2>Шүүмж амжилттай нийтлэгдлээ</h2><p>Таны шүүмж бусдад амттай сонголт хийхэд тусална. Баярлалаа!</p><div className="success-summary"><strong>{activeFood.name} · {activeFood.restaurant}</strong><span>{activeFood.address} · {activeFood.city}</span></div><button className="primary-button full-button" onClick={() => { setReviewSuccess(false); document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" }); }}>Шүүмж харах</button><button className="secondary-button full-button" onClick={() => setReviewSuccess(false)}>Хаах</button></section></div>}
       {toast && <div role="status" className="toast"><Icon name="check" /> {toast}</div>}
@@ -1013,7 +1053,7 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
     <input id="restaurant-name" name="restaurant" role="combobox" aria-autocomplete="list" aria-expanded={expanded}
       aria-controls="restaurant-options" aria-activedescendant={highlighted >= 0 ? `restaurant-option-${highlighted}` : undefined}
       aria-invalid={Boolean(error)} aria-describedby="restaurant-error" autoComplete="off" required minLength={2} maxLength={120}
-      value={value} placeholder="Хоолны газрын нэрээр хайх" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+      value={value} placeholder="Ямар нэртэй газар байсан бэ?" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
       onChange={event => { setValue(event.target.value); setSelectedId(""); setOpen(true); setHighlighted(-1); onNameChange(); }}
       onKeyDown={event => {
         if (event.key === "Escape") { setOpen(false); return; }
@@ -1058,10 +1098,10 @@ function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: 
     </button>
     {open && <div className="profile-panel" id="profile-panel">
       <nav aria-label="Хэрэглэгчийн цэс">
-        <button type="button" onClick={() => go("/my-reviews")}><FoodIcon name="comment" />Миний шүүмжүүд</button>
-        <button type="button" onClick={() => go("/saved")}><HeartIcon />Хадгалсан</button>
-        <button type="button" onClick={() => go("/review")}><span className="profile-plus" aria-hidden="true">+</span>Шинэ шүүмж бичих</button>
-        <button className="profile-signout" type="button" disabled={signingOut} onClick={async () => { setSigningOut(true); try { await onSignOut(); } finally { setSigningOut(false); setOpen(false); } }}><span aria-hidden="true">↪</span>{signingOut ? "Гарч байна…" : "Гарах"}</button>
+        <button type="button" onClick={() => go("/my-reviews")}><Icon name="comment" />Миний шүүмжүүд</button>
+        <button type="button" onClick={() => go("/saved")}><Icon name="heart" />Хадгалсан</button>
+        <button type="button" onClick={() => go("/review")}><Icon name="plus" />Шинэ шүүмж бичих</button>
+        <button className="profile-signout" type="button" disabled={signingOut} onClick={async () => { setSigningOut(true); try { await onSignOut(); } finally { setSigningOut(false); setOpen(false); } }}><Icon name="signOut" />{signingOut ? "Гарч байна…" : "Гарах"}</button>
       </nav>
     </div>}
   </div>;
@@ -1490,6 +1530,11 @@ function Icon({ name }: { name: string }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   const paths: Record<string, ReactNode> = {
     search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+    history: <path d="M3 4v5h5m-5 0a9 9 0 1 1 1 9m8-11v5l3 2" />,
+    close: <path d="m6 6 12 12M18 6 6 18" />,
+    comment: <path d="M4 5h16v12H9l-5 4V5Z" />,
+    plus: <path d="M12 5v14M5 12h14" />,
+    signOut: <path d="M10 5H5v14h5m0-7h10m-4-4 4 4-4 4" />,
     chevron: <path d="m8 10 4 4 4-4" />, arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>, arrowLeft: <><path d="M19 12H5" /><path d="m11 18-6-6 6-6" /></>,
     spark: <><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" /></>,
     heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />,

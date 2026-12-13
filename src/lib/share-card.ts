@@ -11,7 +11,7 @@ const padding = 40;
 const left = cardInset + padding;
 const contentWidth = width - 2 * left;
 const ink = "#1b2732";
-const fontFamily = '"Onest", Arial, sans-serif';
+const fontFamily = '"Google Sans", Arial, sans-serif';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -103,9 +103,9 @@ export async function makeShareCard(food: Food): Promise<File> {
   const review = food.quote.trim() || food.originalReview?.body.trim();
   const quote = review ? `“${review}”` : "";
   const fontsReady = Promise.all([
-    document.fonts?.load('500 64px "Onest"', quote),
-    document.fonts?.load('600 54px "Onest"', title),
-    document.fonts?.load('400 36px "Onest"', `${address} 0123456789`),
+    document.fonts?.load(`500 64px ${fontFamily}`, quote),
+    document.fonts?.load(`600 54px ${fontFamily}`, title),
+    document.fonts?.load(`400 36px ${fontFamily}`, `${address} 0123456789`),
   ]).catch(() => undefined);
   const [photo, locationIcon, upvoteIcon, logo] = await Promise.all([
     loadFoodPhoto(food),
