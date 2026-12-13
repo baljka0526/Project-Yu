@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { demoFoods } from "./data/demo";
@@ -6,17 +6,19 @@ import { searchRestaurants } from "./lib/repository";
 import type { RestaurantSuggestion } from "./lib/repository";
 import type { MapLocation } from "./lib/map-location";
 import { searchOpenStreetMap } from "./lib/osm-search";
+import { GooglePlacesSearch } from "./GooglePlacesSearch";
 
 type Place = RestaurantSuggestion & { latitude: number | null; longitude: number | null };
 
 const defaultPoint: MapLocation = { latitude: 47.9185, longitude: 106.9177 };
 const tileUrl = import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNotice }: {
+export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNotice, googlePlacesKey }: {
   initial: MapLocation | null;
   initialQuery: string;
   onPick: (point: MapLocation, place?: Place) => void;
   fallbackNotice?: string;
+  googlePlacesKey?: string;
 }) {
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -29,6 +31,13 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
   const [searching, setSearching] = useState(false);
   const [message, setMessage] = useState("");
   const [locating, setLocating] = useState(false);
+  const [googleSearchFailed, setGoogleSearchFailed] = useState(false);
+  const [googlePreview, setGooglePreview] = useState<MapLocation | null>(null);
+  const useGoogleSearch = googlePlacesKey && !googleSearchFailed;
+  const handleGoogleSearchError = useCallback(() => {
+    setGooglePreview(null);
+    setGoogleSearchFailed(true);
+  }, []);
 
   useEffect(() => {
     const element = mapElementRef.current;
@@ -45,6 +54,7 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
     }).addTo(map);
     map.on("click", ({ latlng }) => {
       const selected = { latitude: latlng.lat, longitude: latlng.lng };
+      setGooglePreview(null);
       setPoint(selected);
       setChosenPlace(undefined);
       setMessage("");
@@ -69,7 +79,23 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
 
   useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !googlePreview) return;
+    const position: L.LatLngTuple = [googlePreview.latitude, googlePreview.longitude];
+    map.setView(position, 17);
+    const marker = L.circleMarker(position, {
+      radius: 11,
+      color: "#b73a1f",
+      dashArray: "3 3",
+      fillOpacity: 0,
+      interactive: false,
+    }).addTo(map);
+    return () => { marker.remove(); };
+  }, [googlePreview]);
+
   function choose(point: MapLocation, place?: Place) {
+    setGooglePreview(null);
     setPoint(point);
     setChosenPlace(place);
     setMessage("");
@@ -124,9 +150,12 @@ export function OpenStreetMapPicker({ initial, initialQuery, onPick, fallbackNot
 
   return <div className="location-picker-inline">
     {fallbackNotice && <p role="status" className="location-picker-notice">{fallbackNotice}</p>}
+    {googleSearchFailed && <p role="status" className="location-picker-notice">Google Places ачаалсангүй. OpenStreetMap хайлт ашиглах боломжтой.</p>}
+    {useGoogleSearch ? <GooglePlacesSearch apiKey={googlePlacesKey} onPreview={setGooglePreview} onError={handleGoogleSearchError} /> : <>
     <div className="location-picker-search"><input aria-label="Хоолны газар хайх" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} placeholder="Газрын нэрээр хайх" /><button type="button" disabled={searching} onClick={() => { void search(); }}>{searching ? "Хайж байна…" : "Хайх"}</button></div>
     {results.length > 0 && <ul className="location-picker-results" aria-label="Олдсон газрууд">{results.map(place => <li key={place.id}><button type="button" disabled={place.latitude == null || place.longitude == null} onClick={() => { if (place.latitude != null && place.longitude != null) choose({ latitude: place.latitude, longitude: place.longitude }, place); }}><strong>{place.name}</strong><span>{place.address || place.city}{place.latitude == null || place.longitude == null ? " · Газрын зурагт цэггүй" : ""}</span></button></li>)}</ul>}
+    </>}
     <div className="location-picker-map-wrap"><div className="location-picker-map" ref={mapElementRef} aria-label="Байршил сонгох газрын зураг" /><button className="location-picker-locate" type="button" disabled={locating} onClick={locate}>{locating ? "Тогтоож байна…" : "◎ Миний байршил"}</button></div>
-    <p className="location-picker-status" role="status">{message || (point ? `${chosenPlace?.name ? `${chosenPlace.name} · ` : ""}${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}` : "Газрын зураг дээр цэг дарж сонгоно уу.")}</p>
+    {(message || !googlePreview) && <p className="location-picker-status" role="status">{message || (point ? `${chosenPlace?.name ? `${chosenPlace.name} · ` : ""}${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}` : "Газрын зураг дээр цэг дарж сонгоно уу.")}</p>}
   </div>;
 }

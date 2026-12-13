@@ -11,7 +11,7 @@ import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
 import { formatCompactCount } from "./lib/counts";
 import { ShareDialog } from "./ShareDialog";
-import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
+import { privacySections, termsSections, legalUpdated, legalContact, placesDisclosureEnabled } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { distanceKm, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
@@ -888,6 +888,11 @@ export default function App() {
         <p className="legal-date">{import.meta.env.DEV ? "Батлуулахаар бэлдсэн төсөл · " : "Шинэчилсэн: "}{legalUpdated}</p>
         <h1>{route.screen === "privacy" ? "Нууцлалын бодлого" : "Үйлчилгээний нөхцөл"}</h1>
         {(route.screen === "privacy" ? privacySections : termsSections).map(section => <section key={section.title}><h2>{section.title}</h2>{section.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</section>)}
+        {placesDisclosureEnabled && <section>
+          <h2>Газрын нэрээр хайх</h2>
+          {route.screen === "privacy" ? <p>Газрын нэрээр хайхад таны оруулсан хайлтын үгийг Google Maps боловсруулна. <a href="https://policies.google.com/privacy">Google-ийн нууцлалын бодлого</a></p>
+            : <p>TasteChek-ийн газрын хайлт Google Maps-ийн боломж, мэдээллийг ашигладаг. Хайлтын үйлчилгээг ашиглахад <a href="https://maps.google.com/help/terms_maps/">Google Maps-ийн нэмэлт нөхцөл</a> болон <a href="https://policies.google.com/privacy">Google-ийн нууцлалын бодлого</a> үйлчилнэ.</p>}
+        </section>}
         <a className="text-action" href={`mailto:${legalContact}`}>{legalContact}</a>
       </main>}
       <footer className="legal-footer">

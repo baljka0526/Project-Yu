@@ -1,5 +1,6 @@
 export const legalContact = "baljaatemka@gmail.com";
-export const legalUpdated = "2026 оны 12 сарын 10";
+export const placesDisclosureEnabled = Boolean(import.meta.env.VITE_GOOGLE_PLACES_API_KEY?.trim());
+export const legalUpdated = placesDisclosureEnabled ? "2026 оны 12 сарын 13" : "2026 оны 12 сарын 10";
 
 export const privacySections = [
   { title: "Үйлчилгээ ба холбоо барих", paragraphs: [
