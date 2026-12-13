@@ -82,7 +82,7 @@ a { color: inherit; }
 .food-image img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
 .food-card-main:hover .food-image img { transform: scale(1.025); }
 .image-overlay { position: absolute; inset: 30% 0 0; background: linear-gradient(0deg, rgba(15,26,34,.78), transparent); }
-.food-quote-overlay { position: absolute; left: 14px; right: 14px; bottom: 13px; color: #fff; font-size: 12px; line-height: 1.35; text-shadow: 0 1px 8px rgba(0,0,0,.2); }
+.food-quote-overlay { position: absolute; left: 14px; right: 14px; bottom: 13px; max-height: 120px; overflow: hidden; overflow-wrap: anywhere; text-align: left; color: #fff; font-size: 32px; line-height: 1.2; text-shadow: 0 1px 8px rgba(0,0,0,.2); }
 .food-card-reactions { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding-top: 9px; border-top: 1px solid #edf0f2; }
 .food-card-reactions button, .food-card-reactions span { min-height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 0; border-radius: 20px; background: #f0f3f5; color: #52616c; font-size: 10px; }
 .food-card-reactions button:hover { background: #e2e8eb; }
@@ -258,7 +258,7 @@ a { color: inherit; }
   .food-card-title h3 { font-size: 16px; }
   .food-price-line { font-size: 12px; }
   .food-image { height: 255px; }
-  .food-quote-overlay { left: 12px; right: 12px; bottom: 11px; font-size: 11px; }
+  .food-quote-overlay { left: 12px; right: 12px; bottom: 11px; }
   .food-card-reactions { margin-top: 9px; }
   .save-button { top: 60px; right: 8px; }
   .subpage { padding-top: 12px; }
@@ -332,7 +332,7 @@ a { color: inherit; }
 .food-price-line { justify-content: flex-start; margin-top: 4px; color: rgba(0,0,0,.7); font-size: 16px; font-weight: 400; }
 .food-image { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; border: 0; padding: 0; }
 .image-overlay { inset: 45% 0 0; background: linear-gradient(0deg, rgba(27,39,50,.92), transparent); }
-.food-quote-overlay { left: 16px; right: 16px; bottom: 14px; font-size: 12px; }
+.food-quote-overlay { left: 16px; right: 16px; bottom: 14px; }
 .food-image-dots { height: 6px; width: 40px; margin: 8px auto 0; display: flex; justify-content: center; align-items: center; gap: 4px; }
 .food-image-dots i { width: 4px; height: 4px; border-radius: 50%; background: #d3d8db; }
 .food-image-dots i:first-child { background: var(--coral); }
@@ -503,7 +503,6 @@ a { color: inherit; }
 .success-summary span { color: var(--muted); font-size: 12px; }
 .success-modal .full-button { min-height: 48px; }
 .food-card-reactions .reaction-spacer { min-height: 0; padding: 0; background: transparent; }
-.food-quote-overlay { font-size: 16px; }
 .food-card-reactions button, .food-card-reactions span { font-size: 13px; }
 .detail-photo-dots { width: 40px; height: 6px; display: flex; justify-content: center; align-items: center; gap: 4px; margin: 8px auto; }
 .detail-photo-dots i { width: 4px; height: 4px; border-radius: 50%; background: #d3d8db; }

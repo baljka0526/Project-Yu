@@ -1,5 +1,5 @@
 import {parseGoogleMapsLocation,googleMapsSearchUrl} from "./lib/map-location";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import commentIcon from "./assets/comment.svg";
 import shareIcon from "./assets/share.svg";
@@ -1235,6 +1235,47 @@ function HeartIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z" /></svg>;
 }
 
+function FittedFoodQuote({ body }: { body: string }) {
+  const captionRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const caption = captionRef.current;
+    if (!caption) return;
+    const maxHeight = Number.parseFloat(getComputedStyle(caption).maxHeight);
+    let measuredWidth = 0;
+    const fit = () => {
+      measuredWidth = caption.clientWidth;
+      if (!measuredWidth) return;
+
+      caption.style.fontSize = "";
+      if (caption.scrollHeight <= maxHeight) return;
+
+      let lower = 1;
+      let upper = Number.parseFloat(getComputedStyle(caption).fontSize);
+      while (upper - lower > 0.25) {
+        const size = (lower + upper) / 2;
+        caption.style.fontSize = `${size}px`;
+        if (caption.scrollHeight <= maxHeight) lower = size;
+        else upper = size;
+      }
+      caption.style.fontSize = `${lower}px`;
+    };
+
+    fit();
+    const observer = new ResizeObserver(() => {
+      if (caption.clientWidth !== measuredWidth) fit();
+    });
+    observer.observe(caption);
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", fit);
+    };
+  }, [body]);
+
+  return <span className="food-quote-overlay" ref={captionRef}>“{body}”</span>;
+}
+
 function FoodGallery({ slides, name, detail = false, onOpen, saved, saving, onToggleSave }: { slides: FoodSlide[]; name: string; detail?: boolean; onOpen?: () => void; saved?: boolean; saving?: boolean; onToggleSave?: () => void }) {
   const [selectedKey, setSelectedKey] = useState(slides[0]?.key);
   const touchX = useRef<number | null>(null);
@@ -1249,7 +1290,7 @@ function FoodGallery({ slides, name, detail = false, onOpen, saved, saving, onTo
       {imageAuthor.avatarUrl ? <img src={imageAuthor.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="food-photo-avatar">{imageAuthor.displayName.slice(0, 1)}</span>}
       <strong>{imageAuthor.displayName}</strong><span aria-hidden="true">·</span><time dateTime={imageAuthor.createdAt}>{relativeDate(imageAuthor.createdAt)}</time>
     </div>}
-    {slide.body && <span className={detail ? "photo-caption" : "food-quote-overlay"}>“{slide.body}”</span>}</>;
+    {slide.body && (detail ? <span className="photo-caption">“{slide.body}”</span> : <FittedFoodQuote body={slide.body} />)}</>;
   return <div className="food-gallery" role="group" aria-label={`${name} · ${slides.length} слайд`}>
     <div className="gallery-stage" onTouchStart={event => { touchX.current = event.touches[0].clientX; }} onTouchEnd={event => {
       if (touchX.current !== null && slides.length > 1) {
