@@ -1,3 +1,4 @@
+import { Loader, PullRefresh } from "./Loader";
 import {parseGoogleMapsLocation,googleMapsSearchUrl} from "./lib/map-location";
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -177,6 +178,7 @@ export default function App() {
   const [foods, setFoods] = useState<Food[]>([]);
   const [detailFood, setDetailFood] = useState<Food | null>(null);
   const [feedState, setFeedState] = useState({ loading: true, loadingMore: false, error: "", hasMore: false, nextOffset: 0, recommended: false });
+  const [savedRetry, setSavedRetry] = useState(0);
   const [feedRetry, setFeedRetry] = useState(0);
   const feedVersion = useRef(0);
   const [detailRetry, setDetailRetry] = useState(0);
@@ -204,7 +206,7 @@ export default function App() {
     loadSavedFoodIds(userId).then(ids => { if (!cancelled) { setSavedFoods({ userId, ids }); setSavedListState("ready"); } })
       .catch(() => { if (!cancelled) { setSavedListState("error"); setToast("Хадгалсан хоолнуудыг ачаалж чадсангүй."); } });
     return () => { cancelled = true; };
-  }, [profileUser?.id]);
+  }, [profileUser?.id, savedRetry]);
   const [location, setLocation] = useState<UserLocation | null>(() => {
     try {
       const saved: UserLocation | null = JSON.parse(localStorage.getItem("oroi-location") ?? "null");
@@ -733,14 +735,14 @@ export default function App() {
         )}
         {showingRecommendations && <div className="recommendation-notice" role="status"><strong>{route.screen === "results" ? "Хайлтад тохирох хоол олдсонгүй" : "Одоогоор эрэмбэлэх хоол олдсонгүй"}</strong><p>{route.screen === "results" ? "Доорх нь өндөр үнэлгээтэй бусад хоолнууд. Таны хайлтын үг, үнэ, байршлын шүүлтүүрт тохирохгүй байж болно." : "Доорх нь өндөр үнэлгээтэй бусад хоолнууд."}</p></div>}
         {feedState.error && <div className="feed-message" role="alert"><p>{feedState.error}</p><button className="secondary-button" type="button" onClick={()=>feedState.hasMore ? void loadMoreFoods() : setFeedRetry(value=>value+1)}>Дахин оролдох</button></div>}
-        {feedState.loading ? <div className="feed-loading" role="status" aria-live="polite">Хоолнуудыг ачаалж байна…</div> : visibleFoods.length ? (
+        {feedState.loading ? <div className="feed-loading"><Loader label="Хоолнуудыг ачаалж байна…" /></div> : visibleFoods.length ? (
           <div className="food-grid" ref={gridRef}>
             {visibleFoods.map((food) => <FoodCard key={food.id} selected={foodSelections[food.id]} busy={reactionBusy} food={food} location={location} onOpen={() => navigate(`/food/${encodeURIComponent(food.id)}`)} onReaction={(reaction) => reactToFood(food, reaction)} onShare={() => setShareFood(food)} saved={savedIds.includes(food.id)} saving={savingFoodId === food.id} onToggleSave={() => void toggleSavedFood(food)} />)}
           </div>
         ) : (
           !feedState.error && <p className="discovery-notice" role="status">Одоогоор харуулах хоол алга.</p>
         )}
-        {!feedState.loading && feedState.hasMore && <div className="feed-pagination"><button type="button" className="secondary-button" disabled={feedState.loadingMore} onClick={()=>void loadMoreFoods()}>{feedState.loadingMore ? "Ачаалж байна…" : "Цааш үзэх"}</button></div>}
+        {!feedState.loading && feedState.hasMore && <div className="feed-pagination"><button type="button" className="secondary-button" disabled={feedState.loadingMore} onClick={()=>void loadMoreFoods()}>{feedState.loadingMore ? <Loader small /> : "Цааш үзэх"}</button></div>}
       </div>
     </>
   );
@@ -755,6 +757,10 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {(route.screen === "home" || route.screen === "results") &&
+        <PullRefresh key={route.screen} busy={feedState.loading || feedState.loadingMore} refresh={() => setFeedRetry(v => v + 1)} />}
+      {route.screen === "detail" &&
+        <PullRefresh key={route.foodId} busy={detailState.loading || tagVoting} refresh={() => setDetailRetry(v => v + 1)} />}
 
       {route.screen !== "home" && <header className="site-header" data-scroll-hidden={headerHidden ? "true" : undefined}>
         <div className="header-pattern" aria-hidden="true" />
@@ -813,7 +819,7 @@ export default function App() {
       </main>}
 
       {route.screen === "detail" && (!activeFood || detailState.error) && <main className="page-wrap subpage"><div className="feed-message" role={detailState.error ? "alert" : "status"}>
-        <p>{detailState.error || (detailState.notFound ? "Энэ хоол устсан эсвэл олдсонгүй." : "Хоолны мэдээллийг ачаалж байна…")}</p>
+        <p>{detailState.error || (detailState.notFound ? "Энэ хоол устсан эсвэл олдсонгүй." : <Loader label="Хоолны мэдээллийг ачаалж байна…" />)}</p>
         {detailState.error && <button className="secondary-button" onClick={()=>setDetailRetry(value=>value+1)}>Дахин оролдох</button>}
         {detailState.notFound && <button className="secondary-button" onClick={()=>navigate("/")}>Нүүр хуудас руу буцах</button>}
       </div></main>}
@@ -859,7 +865,7 @@ export default function App() {
           <div className="food-card-reactions detail-reactions"><button aria-label="Дээш үнэлэх" aria-pressed={foodSelections[activeFood.id] === "up"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "up")}><FoodIcon name="upvote" /> {activeFood.upvotes ?? 0}</button><button aria-label="Доош үнэлэх" aria-pressed={foodSelections[activeFood.id] === "down"} disabled={reactionBusy} onClick={() => reactToFood(activeFood, "down")}><FoodIcon name="downvote" /> {activeFood.downvotes ?? 0}</button><button onClick={() => document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })}><FoodIcon name="comment" /> {activeFood.commentCount ?? 0}</button><span className="reaction-spacer" /><button aria-label="Хуваалцах" title="Холбоос хуулсан болон хуваалцах үйлдлийн тоо" onClick={() => setShareFood(activeFood)}><FoodIcon name="share" /> {activeFood.demo ? 0 : activeFood.shareCount ?? "—"}</button></div>
 
           <section className="reviews-section" id="reviews"><div className="section-heading tight"><h2>Сэтгэгдлүүд</h2></div>
-            <FoodComments reviewThreadKeys={reviews.flatMap(review=>["review:"+review.id,...(review.replies ?? []).map(reply=>"reply:"+reply.id)])} key={activeFood.id} onVotesChanged={() => { void refreshFoodData(); }} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)}>
+            <FoodComments refreshKey={detailRetry} reviewThreadKeys={reviews.flatMap(review=>["review:"+review.id,...(review.replies ?? []).map(reply=>"reply:"+reply.id)])} key={activeFood.id} onVotesChanged={() => { void refreshFoodData(); }} foodId={activeFood.id} userId={user?.id} onLogin={() => authWithGoogle(`/food/${encodeURIComponent(activeFood.id)}`)}>
               {(thread) => reviews.length > 0 && <div className="review-list">{reviews.map((review) =>
                 <ReviewCard key={review.id} selected={reviewSelections[review.id]} busy={reactionBusy} review={review} thread={thread} onReact={reviewReaction} onReply={() => setReplyFor(replyFor === review.id ? null : review.id)} />
               )}</div>}
@@ -870,7 +876,7 @@ export default function App() {
       </main>}
 
       {route.screen === "my-reviews" && <MyReviews onDeleted={refreshFoodData} user={profileUser} onNavigate={navigate} onLogin={() => void authWithGoogle("/my-reviews")} />}
-      {route.screen === "saved" && <SavedFoods user={profileUser} ids={savedIds} listState={profileUser && savedFoods.userId !== profileUser.id && savedListState !== "error" ? "loading" : savedListState} location={location} onNavigate={navigate} onLogin={() => void authWithGoogle("/saved")} onToggleSave={toggleSavedFood} savingFoodId={savingFoodId} />}
+      {route.screen === "saved" && <SavedFoods refresh={() => setSavedRetry(v => v + 1)} user={profileUser} ids={savedIds} listState={profileUser && savedFoods.userId !== profileUser.id && savedListState !== "error" ? "loading" : savedListState} location={location} onNavigate={navigate} onLogin={() => void authWithGoogle("/saved")} onToggleSave={toggleSavedFood} savingFoodId={savingFoodId} />}
 
       {route.screen === "review" && <main className="page-wrap subpage review-page">
         <section className="search-heading"><p className="breadcrumb">Нүүр / Сэтгэгдэл нэмэх</p><h1>За, ямар байсан?</h1><p>Шинэ хоолны газар, хоолны шүүмж нэмээрэй.</p></section>
@@ -899,7 +905,7 @@ export default function App() {
             aria-invalid={Boolean(reviewErrors.price)} aria-describedby="price-error" placeholder="Жишээ нь: 1,000" /></div></Field>
           <div className="field-block map-location-field"><span>Газрын зураг дээр байршил сонгох{manualLocation && <RequiredMark />}</span>
             {selectedRestaurant && <p className="helper-copy" role="status">{selectedRestaurant.latitude != null && selectedRestaurant.longitude != null ? `“${selectedRestaurant.name}” газрын хадгалсан байршлыг сонголоо. Хүсвэл газрын зураг дээр өөрчилж болно.` : `“${selectedRestaurant.name}” газрын зурагт цэггүй байна. Газрын зураг дээр байршлыг нь сонгоно уу.`}</p>}
-            <Suspense fallback={<p role="status">Газрын зураг ачаалж байна…</p>}><LocationPicker initial={reviewMapPoint} initialQuery={selectedRestaurant?.name ?? reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
+            <Suspense fallback={<Loader label="Газрын зураг ачаалж байна…" />}><LocationPicker initial={reviewMapPoint} initialQuery={selectedRestaurant?.name ?? reviewDraft?.restaurant ?? activeFood?.restaurant ?? ""} onPick={(point, place) => {
               setMapsUrl(googleMapsSearchUrl(`${point.latitude},${point.longitude}`));
               setManualLocation(!place || !(place.address || place.city));
             }} /></Suspense>
@@ -1108,8 +1114,8 @@ function ProfileMenu({ user, onNavigate, onSignOut }: { user: User; onNavigate: 
   </div>;
 }
 
-function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onToggleSave, savingFoodId }: {
-  user: User | null; ids: string[]; listState: "loading" | "ready" | "error"; location: UserLocation | null; onNavigate: (path: string) => void;
+function SavedFoods({ refresh, user, ids, listState, location, onNavigate, onLogin, onToggleSave, savingFoodId }: {
+  refresh: () => void; user: User | null; ids: string[]; listState: "loading" | "ready" | "error"; location: UserLocation | null; onNavigate: (path: string) => void;
   onLogin: () => void; onToggleSave: (food: Food) => Promise<void>; savingFoodId: string | null;
 }) {
   const [items, setItems] = useState<Food[]>([]);
@@ -1120,18 +1126,19 @@ function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onTog
   const [loadedKey, setLoadedKey] = useState("");
   useEffect(() => {
     let cancelled = false;
-    if (!user || !ids.length) { setItems([]); setLoading(false); return; }
+    if (!user || !ids.length || listState !== "ready") { setItems([]); setLoading(false); return; }
     setLoading(true); setError(false);
     loadFoodCards(ids).then(cards => {
       if (!cancelled) { setItems(ids.map(id => cards.find(card => card.id === id)).filter((food): food is Food => Boolean(food))); setLoadedKey(requestKey); }
     }).catch(() => { if (!cancelled) { setError(true); setLoadedKey(requestKey); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.id, idsKey]);
+  }, [user?.id, idsKey, listState]);
   return <main className="page-wrap subpage saved-page">
+    {user && <PullRefresh busy={loading || listState === "loading" || Boolean(savingFoodId)} refresh={refresh} />}
     <h1>Хадгалсан</h1>
     {!user ? <div className="empty-state"><p>Хадгалсан хоолуудаа харахын тулд нэвтэрнэ үү.</p><button className="text-action" onClick={onLogin}>Google-ээр нэвтрэх</button></div>
-      : listState === "loading" || loading || (ids.length > 0 && loadedKey !== requestKey && !error) ? <p role="status">Хадгалсан хоолнуудыг ачаалж байна…</p>
+      : listState === "loading" || loading || (listState === "ready" && ids.length > 0 && loadedKey !== requestKey && !error) ? <Loader label="Хадгалсан хоолнуудыг ачаалж байна…" />
       : listState === "error" || error ? <p role="alert">Хадгалсан хоолнуудыг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
       : !items.length ? <div className="empty-state"><p>Одоогоор хадгалсан хоол алга.</p><button className="text-action" onClick={() => onNavigate("/")}>Хоол үзэх</button></div>
       : <div className="my-review-list">{items.map(food => <article className={`my-review-card saved-food-card ${food.photo ? "has-image" : ""}`} key={food.id}>
@@ -1154,6 +1161,7 @@ function SavedFoods({ user, ids, listState, location, onNavigate, onLogin, onTog
 function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null; onNavigate: (path: string) => void; onLogin: () => void; onDeleted: () => Promise<void> }) {
   const [items, setItems] = useState<Awaited<ReturnType<typeof loadMyReviews>>>([]);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(Boolean(user));
@@ -1174,11 +1182,12 @@ function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null
       .catch(() => { if (!cancelled) setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [user?.id, retry]);
   return <main className="page-wrap subpage my-reviews-page">
+    {user && <PullRefresh busy={loading} refresh={() => setRetry(v => v + 1)} />}
     <div className="my-reviews-heading"><h1>Миний шүүмжүүд</h1>{user && <button className="primary-button" onClick={() => onNavigate("/review")}>+ Шинэ шүүмж бичих</button>}</div>
     {!user ? <div className="empty-state"><p>Өөрийн шүүмжүүдийг харахын тулд нэвтэрнэ үү.</p><button className="text-action" onClick={onLogin}>Google-ээр нэвтрэх</button></div>
-      : loading ? <p role="status">Шүүмжүүдийг ачаалж байна…</p>
+      : loading ? <Loader label="Шүүмжүүдийг ачаалж байна…" />
       : error ? <p role="alert">Шүүмжүүдийг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү.</p>
       : !items.length ? <div className="empty-state"><p>Та одоогоор шүүмж бичээгүй байна.</p><button className="text-action" onClick={() => onNavigate("/review")}>Шинэ шүүмж бичих</button></div>
       : <div className="my-review-list">{items.map(item => <article className={`my-review-card ${item.imageUrl ? "has-image" : ""}`} key={item.id}>
@@ -1389,8 +1398,8 @@ function RequiredMark() { return <span className="required-mark" aria-hidden="tr
 
 function Field({ label, children, error, errorId, required }: { label: string; children: ReactNode; error?: string; errorId?: string; required?: boolean }) { return <label className="field-block"><span>{label}{required && <RequiredMark />}</span>{children}{error && <span className="field-error" id={errorId} role="alert">{error}</span>}</label>; }
 
-function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKeys, children }: {
-  children: (thread: ThreadActions) => ReactNode; onVotesChanged: () => void; reviewThreadKeys: string[];
+function FoodComments({ refreshKey, foodId, userId, onLogin, onVotesChanged, reviewThreadKeys, children }: {
+  refreshKey: number; children: (thread: ThreadActions) => ReactNode; onVotesChanged: () => void; reviewThreadKeys: string[];
   foodId: string; userId?: string; onLogin: () => Promise<void>;
 }) {
   const draftKey = `oroi:comment:${foodId}`;
@@ -1409,7 +1418,7 @@ function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKey
       if (current) {setComments(page.items);setCommentPage({hasMore:page.hasMore,nextOffset:page.nextOffset,loading:false,error:false});}
     }).catch(() => { if (current) setCommentPage({hasMore:false,nextOffset:0,loading:false,error:true}); });
     return () => { current = false; };
-  }, [foodId]);
+  }, [foodId, refreshKey]);
 
   async function loadMoreComments() {
     if(commentPage.loading)return;
@@ -1544,8 +1553,9 @@ function FoodComments({ foodId, userId, onLogin, onVotesChanged, reviewThreadKey
         {comment.image && <img className="review-photo" src={comment.image} alt="Сэтгэгдэлд хавсаргасан зураг" />}
         {thread("comment:" + comment.id)}
       </article>)}</div>}
+    {commentPage.loading && !commentPage.hasMore && <Loader small label="Сэтгэгдлүүдийг ачаалж байна…" />}
     {commentPage.error && <p role="alert">Сэтгэгдлүүдийг ачаалж чадсангүй.</p>}
-    {(commentPage.hasMore || commentPage.error) && <button className="secondary-button" type="button" disabled={commentPage.loading} onClick={()=>void loadMoreComments()}>{commentPage.loading ? "Ачаалж байна…" : commentPage.error ? "Дахин оролдох" : "Бусад сэтгэгдлийг үзэх"}</button>}
+    {(commentPage.hasMore || commentPage.error) && <button className="secondary-button" type="button" disabled={commentPage.loading} onClick={()=>void loadMoreComments()}>{commentPage.loading ? <Loader small /> : commentPage.error ? "Дахин оролдох" : "Бусад сэтгэгдлийг үзэх"}</button>}
     {children(thread)}
   </>;
 }

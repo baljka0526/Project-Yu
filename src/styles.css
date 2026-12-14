@@ -917,3 +917,22 @@ a { color: inherit; }
 .recent-search-term { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
 .recent-search-icon { display: grid; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; place-items: center; border: 0; border-radius: 50%; background: var(--white); color: var(--muted); }
 button.recent-search-icon:hover, .recent-search-term:hover .recent-search-icon { background: var(--soft); }
+
+.brand-loader { display: grid; place-items: center; padding: 20px 0; }
+.brand-loader img { display: block; width: 84px; height: auto; aspect-ratio: 673 / 474; }
+.brand-loader.small { padding: 0; }
+.brand-loader.small img { width: 36px; }
+html.pull-enabled { overscroll-behavior-y: contain; }
+.pull-loader {
+  position: fixed;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
+  margin: 8px auto 0;
+  width: 88px;
+  pointer-events: none;
+  z-index: 35;
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 4px 18px rgba(27,39,50,.14);
+}
+.pull-loader .brand-loader { padding: 12px 0; }
+.pull-loader img { width: 64px; }

@@ -1,3 +1,4 @@
+import { Loader } from "./Loader";
 import { useEffect, useRef, useState } from "react";
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import type { LocationPickerProps, PickerPlace } from "./LocationPicker";
@@ -18,7 +19,7 @@ export function GoogleLocationPicker({ apiKey, ...props }: LocationPickerProps &
     return () => { active = false; };
   }, [apiKey]);
   if (failed) return <OpenStreetMapPicker {...props} fallbackNotice="Google Maps ачаалагдсангүй. Нөөц газрын зураг нээлээ." />;
-  if (!libraries) return <p role="status">Google Maps ачаалж байна…</p>;
+  if (!libraries) return <Loader label="Google Maps ачаалж байна…" />;
   return <GooglePickerMap {...props} libraries={libraries} onMapError={() => setFailed(true)} />;
 }
 

@@ -1,3 +1,4 @@
+import { Loader } from "./Loader";
 import { useEffect, useRef, useState } from "react";
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import type { MapLocation } from "./lib/map-location";
@@ -11,7 +12,7 @@ type Props = {
 export function GooglePlacesSearch({ apiKey, onPreview, onError }: Props) {
   const inputRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
-  const [message, setMessage] = useState("Google Places хайлт ачаалж байна…");
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const inputHost = inputRef.current;
@@ -49,7 +50,7 @@ export function GooglePlacesSearch({ apiKey, onPreview, onError }: Props) {
           setMessage("Сонгосон газрын мэдээллийг ачаалж чадсангүй.");
         }, { signal });
         detailsHost.replaceChildren(details);
-        setMessage("Газрын мэдээлэл ачаалж байна…");
+        setMessage(null);
       }, { signal });
       inputHost.replaceChildren(autocomplete);
       setMessage("");
@@ -67,6 +68,6 @@ export function GooglePlacesSearch({ apiKey, onPreview, onError }: Props) {
       if (event.key === "Enter") event.preventDefault();
     }} />
     <div ref={detailsRef} />
-    {message && <p className="location-picker-status" role="status">{message}</p>}
+    {message === null ? <Loader small label="Газрын мэдээлэл ачаалж байна…" /> : message && <p className="location-picker-status" role="status">{message}</p>}
   </div>;
 }
