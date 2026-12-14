@@ -9,13 +9,12 @@ import restaurantIcon from "../Restaurant.svg";
 import logo from "../Logo_Transparent.svg";
 import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
-import { formatCompactCount } from "./lib/counts";
 import { ShareDialog } from "./ShareDialog";
 import { privacySections, termsSections, legalUpdated, legalContact, placesDisclosureEnabled } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { distanceKm, walkingMinutes } from "./lib/discovery";
 import type { DiscoveryTab } from "./lib/discovery";
-import { loadFoodPage, loadFoodCards, loadSavedFoodIds, setFoodSaved, publishReview, loadOwnReactions, loadFoodSocialStats, searchRestaurants, searchTagSuggestions, searchDiscoverySuggestions, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
+import { loadFoodPage, loadFoodCards, loadSavedFoodIds, setFoodSaved, publishReview, loadOwnReactions, searchRestaurants, searchTagSuggestions, searchDiscoverySuggestions, addReviewReply, removeTagVote, castTagVote, createFoodTag, ensureFoodForReview, loadCommentVotes, saveCommentVote, loadFoodComments, postFoodComment, deleteFoodWithReviews, recordReviewShare, loadMyReviews, loadReviews, loadTags, voteOnFood, voteOnReview } from "./lib/repository";
 import type { FoodPageOptions, RestaurantSuggestion, DiscussionVoteCount, FoodComment, FoodTag, TagSuggestion, DiscoverySuggestion } from "./lib/repository";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Food, FoodSlide, Review, UserLocation } from "./types";
@@ -148,8 +147,33 @@ function previewFoodImages(foods: Food[]): Food[] {
     ? foods.map(food => ({ ...food, photo: "" })) : foods;
 }
 
+function useHeaderScroll(route: Route["screen"]) {
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    setHidden(false);
+    if (route === "home") return;
+
+    let lastY = Math.max(0, window.scrollY);
+    const handleScroll = () => {
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      if (y > 0 && Math.abs(delta) < 8) return;
+
+      lastY = y;
+      setHidden(y > 0 && delta > 0);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [route]);
+
+  return hidden;
+}
+
 export default function App() {
   const { route, navigate } = useNavigation();
+  const headerHidden = useHeaderScroll(route.screen);
   const [foods, setFoods] = useState<Food[]>([]);
   const [detailFood, setDetailFood] = useState<Food | null>(null);
   const [feedState, setFeedState] = useState({ loading: true, loadingMore: false, error: "", hasMore: false, nextOffset: 0, recommended: false });
@@ -223,10 +247,8 @@ export default function App() {
   const [locationNotice, setLocationNotice] = useState("");
   const [toast, setToast] = useState("");
   const tagVoteInFlight = useRef(false);
-  const voterRequestVersion = useRef(0);
   const [tagVoting, setTagVoting] = useState(false);
   const [shareFood, setShareFood] = useState<Food | null>(null);
-  const [voterTotal, setVoterTotal] = useState<{ foodId: string; count: number | null } | null>(null);
   const [detailTags, setDetailTags] = useState<FoodTag[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [showTagForm, setShowTagForm] = useState(false);
@@ -336,21 +358,6 @@ export default function App() {
     }).catch(()=>{if(!cancelled)setDetailState({loading:false,error:"Хоолны мэдээллийг ачаалж чадсангүй.",notFound:false});});
     return ()=>{cancelled=true;};
   },[route.foodId,route.screen,user?.id,detailRetry]);
-
-  useEffect(() => {
-    const foodId = activeFood?.id;
-    if (!foodId) { setVoterTotal(null); return; }
-    if (foodId.startsWith("sample-")) { setVoterTotal({ foodId, count: 0 }); return; }
-    if (tagVoteInFlight.current) return;
-    const requestVersion = ++voterRequestVersion.current;
-    let cancelled = false;
-    setVoterTotal(current => current?.foodId === foodId ? current : { foodId, count: activeFood.tagVoterCount ?? null });
-    loadFoodSocialStats([foodId]).then(stats => {
-      const count = stats[foodId]?.voterCount;
-      if (!cancelled && requestVersion === voterRequestVersion.current && count !== undefined) setVoterTotal({ foodId, count });
-    }).catch(() => { /* Keep the last known count while a background refresh fails. */ });
-    return () => { cancelled = true; };
-  }, [activeFood?.id, user?.id, detailTags, tagVoting]);
 
   useEffect(() => {
     if (route.screen === "review") setReviewBody(reviewDraft?.body ?? "");
@@ -480,21 +487,14 @@ export default function App() {
     }
     if (tagVoteInFlight.current) return;
     tagVoteInFlight.current = true; setTagVoting(true);
-    ++voterRequestVersion.current;
-    const hadOtherVotes = detailTags.some(item => item.foodId === tag.foodId && item.id !== tag.id && item.voted);
-    const voterDelta = hadOtherVotes ? 0 : tag.voted ? -1 : 1;
-    const previousTotal = voterTotal;
     setDetailTags(current => current.map(item => item.id === tag.id
       ? { ...item, votes: Math.max(0, item.votes + (tag.voted ? -1 : 1)), voted: !tag.voted } : item));
-    setVoterTotal(current => current?.foodId === tag.foodId && current.count !== null
-      ? { ...current, count: Math.max(0, current.count + voterDelta) } : current);
     try {
       const { error } = tag.voted ? await removeTagVote(tag.id, user.id) : await castTagVote(tag.id, user.id);
       if (error) throw error;
       setToast(tag.voted ? "Саналаа буцаалаа." : "Санал нэмэгдлээ.");
     } catch {
       setDetailTags(current => current.map(item => item.id === tag.id ? tag : item));
-      setVoterTotal(current => current?.foodId === tag.foodId ? previousTotal : current);
       setToast("Санал өөрчилж чадсангүй. Дахин оролдоно уу.");
     }
     finally { tagVoteInFlight.current = false; setTagVoting(false); }
@@ -756,7 +756,7 @@ export default function App() {
   return (
     <div className="app-shell">
 
-      {route.screen !== "home" && <header className="site-header">
+      {route.screen !== "home" && <header className="site-header" data-scroll-hidden={headerHidden ? "true" : undefined}>
         <div className="header-pattern" aria-hidden="true" />
         <div className="header-brand-actions">
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }} aria-label="TasteChek нүүр хуудас">
@@ -821,8 +821,7 @@ export default function App() {
         <section className="detail-topline"><h1>{activeFood.restaurant.replace(" · Жишээ мэдээлэл", "")} — {activeFood.name}</h1>{activeFood.priceMin > 0 && <p className="detail-price">{money(activeFood.priceMin, activeFood.priceMax)}</p>}</section>
         {detailSlides.length > 0 && <div className="detail-media"><FoodGallery key={activeFood.id} slides={detailSlides} name={activeFood.name} detail saved={savedIds.includes(activeFood.id)} saving={savingFoodId === activeFood.id} onToggleSave={() => void toggleSavedFood(activeFood)} /></div>}
         <div className="detail-info">
-          <section className="detail-ratings">
-            <div className="detail-section-heading"><h2>Хоолны үнэмлэх</h2><span title={voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? `${voterTotal.count.toLocaleString("mn-MN")} давхардалгүй хэрэглэгч` : "Шошгод санал өгсөн давхардалгүй хэрэглэгч"} aria-label="Шошгод санал өгсөн хүний тоо"><Icon name="user" /> {voterTotal?.foodId === activeFood.id && voterTotal.count !== null ? formatCompactCount(voterTotal.count) : "—"}</span></div>
+          <section className="detail-ratings" aria-label="Хоолны шошго">
             <div className="tag-list">
               <NewTagButton onClick={() => setShowTagForm(true)} />
               {detailTags.map((tag) => (
