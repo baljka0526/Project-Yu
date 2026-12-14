@@ -273,8 +273,8 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 
 /* Figma frame alignment: 393px mobile canvas */
-.site-header { height: 136px; padding: 0 16px 16px; align-items: flex-end; background: var(--paper); }
-.header-pattern { inset: 0; height: 136px; opacity: 0.04; }
+.site-header { height: auto; padding: 16px; background: var(--paper); }
+.header-pattern { inset: 0; height: 100%; opacity: 0.04; }
 .brand { font-size: 40px; letter-spacing: -2px; }
 .header-actions { gap: 12px; }
 .header-actions .icon-button { width: 44px; height: 44px; }
@@ -593,7 +593,6 @@ a { color: inherit; }
   .filter-panel > .full-button { grid-column: 1 / -1; }
 }
 @media (max-width: 680px) {
-  .site-header { height: 136px; padding: 0 16px 16px; }
   .brand { font-size: 40px; }
   .page-wrap { padding: 0 16px 32px; }
   .page-wrap:not(.home-page) { padding-top: 20px; }
