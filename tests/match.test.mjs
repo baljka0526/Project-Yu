@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createTestDatabase} from './db-setup.mjs';
-import {questions,compatibility,validAnswers} from '../src/data/quiz.ts';
+import {questions,compatibility,validAnswers} from '../src/data/quiz.js';
 import match from '../api/match.ts';
 
 const answers=questions.map(()=>[0]);

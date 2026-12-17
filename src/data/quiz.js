@@ -1,3 +1,4 @@
+// @ts-check
 export const questions = [
   {
     "title": "Өдрийн цайнд 30 минут байна. Цайны газарт дараах хоолнууд байна, алийг нь сонгох вэ?",
@@ -149,7 +150,7 @@ export const questions = [
     ],
     "limit": 1
   }
-] as const;
+];
 export const profiles = [
   {
     "name": "Шинэ амт эрэлхийлэгч",
@@ -184,14 +185,17 @@ export const profiles = [
 ]
 export const points = [[0, 1, 2, 3], [4, 0, 5, 1], [3, 5, 4, 2], [1, 2, 0, 4], [5, 3, 1, 0], [2, 4, 3, 5], [0, 3, 5, 2, 1, 4], [4, 1, 2, 3, 0, 5]]
 
-export function quizResult(answers: number[][]) {
+/** @param {number[][]} answers */
+export function quizResult(answers) {
   const votes = points.map((row, i) => row[answers[i][0]]);
   const scores = profiles.map((_, i) => votes.filter(id => id === i).length);
   const highest = Math.max(...scores);
-  return votes.reverse().find(id => scores[id] === highest)!;
+  return votes.reverse().find(id => scores[id] === highest) ?? 0;
 }
 
-export function validAnswers(value: unknown): value is number[][] {
+/** @param {unknown} value
+ * @returns {value is number[][]} */
+export function validAnswers(value) {
   return Array.isArray(value) && value.length === questions.length &&
     questions.every(({options,limit},i)=>{
       const row = value[i];
@@ -200,9 +204,12 @@ export function validAnswers(value: unknown): value is number[][] {
     });
 }
 
-export function compatibility(a:number[][], b:number[][]) {
+/** @param {number[][]} a
+ * @param {number[][]} b */
+export function compatibility(a, b) {
   if (!validAnswers(a) || !validAnswers(b)) throw new Error("Invalid quiz answers");
-  const counts = (answers:number[][]) => {
+  /** @param {number[][]} answers */
+  const counts = (answers) => {
     const scores = profiles.map(()=>0);
     points.forEach((row,i)=>scores[row[answers[i][0]]]++);
     return scores;

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { compatibility, profiles, quizResult, validAnswers } from "../src/data/quiz.ts";
+import { compatibility, profiles, quizResult, validAnswers } from "../src/data/quiz.js";
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 type Request = {method:string; headers:Record<string,string|undefined>; body:unknown};
