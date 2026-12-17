@@ -224,3 +224,13 @@ export function compatibility(a, b) {
   },0);
   return Math.round(style+budget+tastes);
 }
+
+/** @param {number} percent */
+export function matchLabel(percent) {
+  if (percent >= 95) return "💘 Амтны ихрүүд";
+  if (percent >= 85) return "🔥 Хоолны сайн хамтрагчид";
+  if (percent >= 70) return "😋 Нэг ширээний хүмүүс";
+  if (percent >= 55) return "🤝 Ээлжилж сонгоё";
+  if (percent >= 40) return "🍽️ Өөр өөр хоол захиалаад хуваалцъя";
+  return "🌍 Ер нь бараг хамт хоол идээд хэрэг байна уу?";
+}

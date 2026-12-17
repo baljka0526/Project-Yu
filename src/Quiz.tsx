@@ -1,6 +1,6 @@
-import { inviteToken, matchRequest, type Comparison } from "./lib/match";
+import { inviteToken, matchRequest, shareInvitation, type Comparison } from "./lib/match";
 import { useState, useEffect, useRef } from "react";
-import { profiles, quizResult, questions, validAnswers } from "./data/quiz";
+import { profiles, quizResult, questions, validAnswers, matchLabel } from "./data/quiz";
 import big from "../Illustration and icons/Big Illustration.svg";
 import home from "../Illustration and icons/Home.svg";
 import quiz from "../Illustration and icons/Quiz.svg";
@@ -34,16 +34,17 @@ function Person({id}:{id:number}){
   return <article className={'tc-person tc-type-'+id}><img alt="" src={portrait(id)}/><h3>{profiles[id].name}</h3><p>{profiles[id].tag}</p></article>
 }
 
-function MatchGraphic({me=4,friend=5,percent=67}:{me?:number;friend?:number;percent?:number}){
+function MatchGraphic({me=4,friend=5,percent=67,labels}:{labels?:string[];me?:number;friend?:number;percent?:number}){
   return <div className="tc-pair">
-    {[me,friend].map((id,i)=><div className="tc-sample" key={i}><Person id={id}/>{i?"Найзын төрөл":"Таны төрөл"}</div>)}
+    {[me,friend].map((id,i)=><div className="tc-sample" key={i}><Person id={id}/><span>{labels?.[i]??(i?"Найзын төрөл":"Таны төрөл")}</span></div>)}
     <div className="tc-percent">Нийцэл<strong>{percent}%</strong></div>
   </div>
 }
 
 const about="Иддэг хоол таарахгүй бол ер нь л бүх зүйл таарахгүй шүү дээ. Найзууддаа, анх болзох гэж байгаа хүндээ, ажлын хамтрагч нартайгаа хэрхэн нийцэж байгаагаа тодорхойлоорой.";
-function Introduction({start}:{start:()=>void}){
+function Introduction({start,invited}:{start:()=>void;invited:boolean}){
   return <main className="tc-quiz tc-intro">
+    {invited && <p className="tc-note">Сонжоог дуусгахад нийцэл шууд харагдаж, та хоёрын төрөл болон нийцлийн хувь урьсан найзад тань имэйлээр очно.</p>}
     <QuizBanner open={start}/>
     <section><h2>Foodie Төрлүүд</h2><p>Өөрийгөө сонжчихоод найзууддаа хуваалцаад өөрийн нийцлийг тодорхойлоорой.</p>
     <div className="tc-types">{profiles.map((p,id)=><Person id={id} key={p.name}/>)}</div></section>
@@ -90,10 +91,10 @@ async function cardImage(card: HTMLElement) {
   return new File([blob],"TasteChek.png",{type:"image/png"});
 }
 
-type QuizProps = {storedType:number; saveType:(id:number)=>Promise<void>; navigate:Navigate; signedIn:boolean; onLogin:()=>void; notify:(text:string)=>void};
+type QuizProps = {email?:string; storedType:number; saveType:(id:number)=>Promise<void>; navigate:Navigate; signedIn:boolean; onLogin:()=>void; notify:(text:string)=>void};
 const resumeKey = "tastechek:quiz-login";
 
-function Result({id,signedIn,onLogin,notify,answers,start,token}: QuizProps & {
+function Result({id,email,signedIn,onLogin,notify,answers,start,token}: QuizProps & {
   id:number; answers:number[][]; start:()=>void; token:string|null
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -102,20 +103,35 @@ function Result({id,signedIn,onLogin,notify,answers,start,token}: QuizProps & {
   const [comparison,setComparison]=useState<Comparison>();
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
-  async function connect(){
+  const finished=validAnswers(answers);
+  const automatic=!!token && finished;
+  const started=useRef(false);
+  const matchSection=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if (comparison && window.matchMedia("(max-width:999px)").matches) {
+      matchSection.current?.scrollIntoView({block:"center"});
+    }
+  },[comparison]);
+  useEffect(()=>{
+    // Only completing the quiz triggers a message. Opening a link alone must not disclose a stored profile.
+    if (!automatic || started.current) return;
+    started.current=true;
+    void connect(true);
+  },[automatic]);
+
+  async function connect(compare:boolean){
     if (busy) return;
-    if (!signedIn && !token) { dialog.current?.showModal(); return; }
+    if (!signedIn && !compare) { dialog.current?.showModal(); return; }
     setBusy(true);
     setMessage("");
     try {
-      const current=validAnswers(answers)?answers:undefined;
-      if (token) {
+      const current=finished?answers:undefined;
+      if (compare && token) {
         setComparison(await matchRequest("compare",current,token));
       } else {
         const link=await matchRequest("invite",current);
-        const url=new URL("/quiz#match="+link.token,location.origin).href;
-        if (navigator.share) await navigator.share({url});
-        else { await navigator.clipboard.writeText(url); notify("Холбоос хууллаа."); }
+        const copied=await shareInvitation(link.token);
+        if (copied) notify(copied);
       }
     } catch (error) {
       if (!(error instanceof Error) || error.name==="AbortError") return;
@@ -154,18 +170,31 @@ function Result({id,signedIn,onLogin,notify,answers,start,token}: QuizProps & {
       <p data-line>{profile.tag}</p>
       <blockquote data-line>{'“'+profile.description+'”'}</blockquote>
     </article>
-    <div className="tc-next">Дараагийн алхам</div>
     {comparison ? <>
-      <h2>Та хоёрын амтны нийцэл</h2>
-      <MatchGraphic me={comparison.guest} friend={comparison.owner} percent={comparison.percent}/>
-      <p className="tc-note">Нийцлийн дүнг урьсан найзад тань имэйлээр илгээлээ.</p>
-    </> : <>
-      <h2>{token?"Найзтайгаа нийцлээ шалгаарай":"Найздаа илгээгээд нийцлээ шалгаарай"}</h2>
-      <p>{token?"Нийцлээ шалгахад та хоёрын төрөл болон нийцлийн хувь найзын тань имэйлд очно.":"Холбоос 24 цаг хүчинтэй. Хэд хэдэн найздаа илгээж болно. Найз бүрийн нийцлийн дүн таны имэйлд ирнэ."}</p>
-      {!token && <><MatchGraphic/><p className="tc-note">67% нь нийцлийн жишээ юм.</p></>}
-      <button className="tc-action" disabled={busy} onClick={()=>void connect()}>{busy?"Түр хүлээнэ үү…":token?"Нийцлээ шалгах":"Найздаа илгээх"}</button>
-      {message && <p role="alert">{message}</p>}
+      <section ref={matchSection} className="tc-match" aria-live="polite">
+        <h2>Та болон таны найзын нийцэл</h2>
+        <strong className="tc-match-label">{matchLabel(comparison.percent)}</strong>
+        <MatchGraphic me={comparison.guest} friend={comparison.owner} percent={comparison.percent}
+          labels={[email || "Та",comparison.ownerEmail]}/>
+        <p className="tc-note">{comparison.emailed?"Таны найзад мөн хариуг нь имэйлээр илгээлээ.":"Нийцлийн дүнг найзын тань имэйл рүү илгээж чадсангүй."}</p>
+        {!comparison.emailed && <button disabled={busy} onClick={()=>void connect(true)}>Имэйл дахин илгээх</button>}
+      </section>
+      <button className="tc-action" disabled={busy} onClick={()=>void connect(false)}>Бусад найздаа илгээх</button>
+    </> : token ? <section className="tc-match" aria-live="polite">
+      {busy || (automatic && !message) ? <p role="status">Нийцлийг тооцоолж байна…</p> :
+        message ? <button className="tc-action" onClick={()=>void connect(true)}>Дахин оролдох</button> : <>
+          <h2>Найз тань таныг урьж байна</h2>
+          <p>Урилгыг хүлээн авбал хадгалсан хариултаар нийцлийг тооцож, дүнг найзад тань имэйлээр илгээнэ.</p>
+          <button className="tc-action" onClick={()=>void connect(true)}>Урилга хүлээн авах</button>
+        </>}
+    </section> : <>
+      <div className="tc-next">Дараагийн алхам</div>
+      <h2>Найздаа илгээгээд нийцлээ шалгаарай</h2>
+      <p>Холбоос 24 цаг хүчинтэй. Хэд хэдэн найздаа илгээж болно. Найз бүрийн нийцлийн дүн таны имэйлд ирнэ. Таны имэйл хаягийн зарим хэсэг найзад тань харагдана.</p>
+      <MatchGraphic/><p className="tc-note">67% нь нийцлийн жишээ юм.</p>
+      <button className="tc-action" disabled={busy} onClick={()=>void connect(false)}>{busy?"Түр хүлээнэ үү…":"Найздаа илгээх"}</button>
     </>}
+    {message && <p role="alert">{message}</p>}
     <dialog className="tc-login" aria-labelledby="tc-login-title" ref={dialog} onClick={e=>{if(e.target===dialog.current) dialog.current.close()}}>
       <div>
         <img src={login} alt=""/>
@@ -270,7 +299,7 @@ export function Quiz(props:QuizProps) {
     }} id={fillMissing && result!==null ? result : props.storedType>=0?props.storedType:result!}/>
     <Dock active="quiz" navigate={props.navigate}/>
   </>;
-  if (step<0) return <><Introduction start={()=>setStep(0)}/><Dock active="quiz" navigate={props.navigate}/></>;
+  if (step<0) return <><Introduction invited={!!token} start={()=>setStep(0)}/><Dock active="quiz" navigate={props.navigate}/></>;
   if (!question) return <main className="tc-loading"><Loader/>Таны төрлийг тодорхойлж байна...</main>;
   const multi=question.limit>1;
   return <main className="tc-quiz tc-question">

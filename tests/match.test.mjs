@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createTestDatabase} from './db-setup.mjs';
-import {questions,compatibility,validAnswers} from '../src/data/quiz.js';
+import {questions,compatibility,matchLabel,validAnswers} from '../src/data/quiz.js';
 import match from '../api/match.ts';
 
 const answers=questions.map(()=>[0]);
@@ -62,8 +62,27 @@ test('server uses only verified owner recipient and returns no answers',async()=
     let body;
     const res={setHeader(){},status(n){assert.equal(n,200);return {json:v=>body=v}}};
     await match({method:'POST',headers:{'content-type':'application/json'},body:{action:'compare',token,attempt,answers,to:'untrusted@example.test'}},res);
-    assert.deepEqual(body,{owner:4,guest:4,percent:100});
+    assert.deepEqual(body,{owner:4,guest:4,percent:100,ownerEmail:'de***@resend.dev',emailed:true});
     assert.equal([mail.to].flat()[0],'delivered@resend.dev');
     assert.equal(mail.template.variables.PERCENT,'100');
+    assert.equal(mail.template.variables.LABEL,'💘 Амтны ихрүүд');
+    assert.ok(!JSON.stringify(body).includes('delivered@resend.dev'));
+    global.fetch=async url=>String(url).includes('quiz_match')
+      ? Response.json({owner:answers,guest:answers,recipient:'delivered@resend.dev'})
+      : Response.json({message:'Provider unavailable'},{status:503});
+    await match({method:'POST',headers:{'content-type':'application/json'},body:{action:'compare',token,attempt,answers}},res);
+    assert.equal(body.emailed,false);
+    assert.equal(body.percent,100);
   } finally {global.fetch=original;process.env=env}
+});
+
+test('match labels cover the full range including both ends of each tier',()=>{
+  for (const [min,max,label] of [
+    [0,39,'🌍 Ер нь бараг хамт хоол идээд хэрэг байна уу?'],
+    [40,54,'🍽️ Өөр өөр хоол захиалаад хуваалцъя'],
+    [55,69,'🤝 Ээлжилж сонгоё'],
+    [70,84,'😋 Нэг ширээний хүмүүс'],
+    [85,94,'🔥 Хоолны сайн хамтрагчид'],
+    [95,100,'💘 Амтны ихрүүд']
+  ]) for(let n=min;n<=max;n++) assert.equal(matchLabel(n),label);
 });

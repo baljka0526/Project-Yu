@@ -179,3 +179,16 @@ body:has(.tc-header .profile-panel){overflow:hidden}
 @media(max-width:680px){
   .page-wrap.review-page,.page-wrap.filters-page{padding-top:16px}
 }
+
+.tc-match {margin-top:32px;text-align:center}
+.tc-match-label {display:block;margin:10px auto 28px;color:#494b4d;font:600 18px/1.25 var(--font-sans);text-wrap:balance}
+.tc-match .tc-sample span {display:block;overflow-wrap:anywhere;font-size:clamp(11px,3vw,16px)}
+.tc-match .tc-sample h3 {overflow-wrap:anywhere}
+.tc-match .tc-action {max-width:290px;margin-inline:auto}
+@media(min-width:1000px){
+  .tc-match-label {font-size:22px;margin-bottom:54px}
+  .tc-match .tc-pair {max-width:566px}
+  .tc-match .tc-sample .tc-person {min-height:236px;gap:4px}
+  .tc-match .tc-sample img {height:140px}
+  .tc-match .tc-sample h3 {max-width:140px;text-wrap:balance}
+}

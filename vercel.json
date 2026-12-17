@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/quiz", "destination": "/quiz.html" },
     {
       "source": "/share/:id",
       "destination": "/api/share?id=:id"

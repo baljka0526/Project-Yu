@@ -838,7 +838,7 @@ export default function App() {
         </main>
         <Dock active="home" navigate={navigate}/>
       </>}
-      {route.screen === "quiz" && <Quiz key={window.location.hash} storedType={typeId} saveType={saveType} navigate={navigate} signedIn={!!profileUser} onLogin={()=>void authWithGoogle("/quiz")} notify={setToast}/>}
+      {route.screen === "quiz" && <Quiz key={window.location.hash} email={user?.email} storedType={typeId} saveType={saveType} navigate={navigate} signedIn={!!profileUser} onLogin={()=>void authWithGoogle("/quiz")} notify={setToast}/>}
 
       {route.screen === "search" && <main className="page-wrap subpage filters-page">
         {backButton}<section className="search-heading"><h1>Ямар хоол хайж байна?</h1></section>
