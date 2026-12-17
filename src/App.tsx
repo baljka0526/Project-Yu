@@ -40,7 +40,7 @@ const NewPlace = lazy(() => import("./NewPlace"));
 function parseRoute(): Route {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
   if (path === "/my-reviews") return { screen: "my-reviews" };
-  if (path === "/quiz") return { screen: "quiz" };
+  if (path === "/quiz" || path === "/invite") return { screen: "quiz" };
   if (path === "/saved") return { screen: "saved" };
   if (path === "/privacy") return { screen: "privacy" };
   if (path === "/terms") return { screen: "terms" };

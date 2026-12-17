@@ -20,9 +20,9 @@ export async function matchRequest(action:"invite"|"save"|"compare", answers?:nu
 }
 
 export async function shareInvitation(token:string) {
-  const title="Та хоёрын хоолны нийцэл хэдэн хувь вэ? · TasteChek";
+  const title="Хоолны нийцлээ шалгая!";
   const text="Таны найз таньтай хоолны нийцлээ шалгахаар урьсан байна:";
-  const url=new URL("/quiz#match="+token,location.origin).href;
+  const url=new URL("/invite#match="+token,location.origin).href;
   if (navigator.share) {
     await navigator.share({title,text,url});
     return;

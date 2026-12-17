@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/invite", "destination": "/quiz.html" },
     { "source": "/quiz", "destination": "/quiz.html" },
     {
       "source": "/share/:id",
