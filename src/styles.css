@@ -737,15 +737,10 @@ a { color: inherit; }
 .share-dialog-heading .icon-button { width: 40px; height: 40px; font-size: 30px; background: transparent; }
 .share-card-preview { display: block; width: min(100%, 400px); height: auto; margin: 28px auto 30px; }
 .share-card-placeholder { aspect-ratio: 2 / 3; background: #f5f5f5; }
-.share-platforms { display: grid; grid-template-columns: repeat(4, minmax(64px, 1fr)); gap: 8px; width: min(100%, 400px); margin-inline: auto; }
-.share-platforms button { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 15px; line-height: 1.15; }
-.share-platforms button:disabled { opacity: .55; cursor: wait; }
-.share-platform-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #fff; }
-.share-platform-mark img { display: block; width: 40px; height: 40px; }
-.share-platform-mark.link-mark { background: #e8e9eb; }
-.share-platform-mark.link-mark img { width: 28px; height: 28px; }
+.share-copy { display: flex; align-items: center; justify-content: center; gap: 8px; width: min(100%, 400px); min-height: 48px; margin-inline: auto; border: 0; border-radius: 8px; background: #e8e9eb; color: var(--ink); font-size: 16px; font-weight: 500; }
+.share-copy:hover { background: #dfe2e5; }
+.share-copy img { width: 22px; height: 22px; }
 .share-toast { z-index: 1; min-height: 42px; justify-content: center; text-align: center; }
-.share-fallback-link { display: inline-block; margin-top: 8px; color: var(--coral-dark); }
 @media (max-width: 420px) { .share-dialog-content { padding: 18px 16px; } .share-dialog-heading h2 { font-size: 24px; } .share-card-preview { margin-block: 18px; } }
 @media (max-height: 800px) { .share-card-preview { width: min(100%, 300px); margin-block: 16px; } }
 @media (prefers-reduced-motion: no-preference) { .share-dialog[open] { animation: share-dialog-enter .18s ease-out; } @keyframes share-dialog-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } } }

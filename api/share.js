@@ -16,13 +16,11 @@ export default async function handler(request, response) {
   if (!supabaseUrl || !publishableKey) return response.status(503).send("Preview unavailable");
 
   try {
-    const query = new URL("/rest/v1/foods", supabaseUrl);
-    query.searchParams.set("select", "name,quote,image_url,restaurants(name)");
-    query.searchParams.set("id", `eq.${id}`);
-    query.searchParams.set("active", "eq.true");
-    query.searchParams.set("limit", "1");
+    const query = new URL("/rest/v1/rpc/get_food_cards", supabaseUrl);
     const result = await fetch(query, {
-      headers: { apikey: publishableKey, Authorization: `Bearer ${publishableKey}` },
+      method: "POST",
+      headers: { apikey: publishableKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_food_ids: [id] }),
       signal: AbortSignal.timeout(5000),
     });
     if (!result.ok) throw new Error(`Supabase returned ${result.status}`);
@@ -32,8 +30,10 @@ export default async function handler(request, response) {
     const destination = `${SITE_ORIGIN}/food/${id}`;
     const shareUrl = `${SITE_ORIGIN}/share/${id}`;
     const title = `${food.restaurants?.name ?? "TasteChek"} — ${food.name}`;
-    const description = food.quote?.trim() || "Хоолны шүүмжийг TasteChek дээр харах";
-    const photo = typeof food.image_url === "string" && /^https:\/\//i.test(food.image_url) ? food.image_url : "";
+    const description = food.quote?.trim() || food.original_review?.body?.trim() || "Хоолны шүүмжийг TasteChek дээр харах";
+    const photo = [food.image_url, ...(food.original_review?.images ?? [])]
+      .find(url => typeof url === "string" && /^https:\/\//i.test(url.trim()))?.trim();
+    const image = photo || SITE_ORIGIN + "/food-preview.png";
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
     return response.status(200).send(`<!doctype html>
@@ -43,8 +43,10 @@ export default async function handler(request, response) {
 <meta property="og:type" content="website"><meta property="og:site_name" content="TasteChek">
 <meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:url" content="${escapeHtml(shareUrl)}">
-${photo ? `<meta property="og:image" content="${escapeHtml(photo)}"><meta property="og:image:alt" content="${escapeHtml(title)}">` : ""}
-<script>location.replace(${JSON.stringify(destination)})</script></head>
+<meta property="og:image" content="${escapeHtml(image)}">
+<meta property="og:image:alt" content="${escapeHtml(photo ? title : "TasteChek")}">
+${photo ? "" : '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'}
+<script>location.replace(${JSON.stringify(destination)} + (location.hash === "#reviews" ? "#reviews" : ""))</script></head>
 <body><a href="${escapeHtml(destination)}">${escapeHtml(title)} — TasteChek дээр харах</a></body></html>`);
   } catch {
     return response.status(503).send("Preview unavailable");

@@ -22,7 +22,7 @@ import restaurantIcon from "../Restaurant.svg";
 import logo from "../Logo_Transparent.svg";
 import { foodGallerySlides } from "./lib/food-gallery";
 import { uniqueImages, validateReviewImages } from "./lib/review-images";
-import { ShareDialog } from "./ShareDialog";
+import { ShareDialog, foodShareUrl } from "./ShareDialog";
 import { privacySections, termsSections, legalUpdated, legalContact } from "./data/legal";
 import { demoFoods, ratingLabels } from "./data/demo";
 import { distanceKm, walkingMinutes } from "./lib/discovery";
@@ -47,7 +47,7 @@ function parseRoute(): Route {
   if (path === "/search") return { screen: "search" };
   if (path === "/results") return { screen: "results" };
   if (path === "/review") return { screen: "review", foodId: new URLSearchParams(location.search).get("food") ?? undefined };
-  const detail = path.match(/^\/food\/([^/]+)$/);
+  const detail = path.match(/^\/(?:food|share)\/([^/]+)$/);
   if (detail) return { screen: "detail", foodId: decodeURIComponent(detail[1]) };
   return { screen: "home" };
 }
@@ -1265,7 +1265,7 @@ function MyReviews({ user, onNavigate, onLogin, onDeleted }: { user: User | null
           <button type="button" aria-label={`${item.commentCount} сэтгэгдэл харах`} onClick={() => onNavigate(`/food/${encodeURIComponent(item.foodId)}#reviews`)}><FoodIcon name="comment" />{item.commentCount}</button>
           <button type="button" aria-label="Шүүмж хуваалцах" title={item.shareCount === null ? "Хуваалцсан тоог бүртгэх тохиргоо хүлээгдэж байна" : "Хуваалцах"} onClick={async () => {
             try {
-              await navigator.clipboard.writeText(`${window.location.origin}/food/${encodeURIComponent(item.foodId)}#reviews`);
+              await navigator.clipboard.writeText(foodShareUrl(item.foodId) + "#reviews");
               if (user?.id === "local-preview" && import.meta.env.DEV || user && await recordReviewShare(item.id, user.id)) {
                 setItems(current => current.map(review => review.id === item.id ? { ...review, shareCount: (review.shareCount ?? 0) + 1 } : review));
               }
