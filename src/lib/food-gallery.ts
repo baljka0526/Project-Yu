@@ -1,8 +1,8 @@
 import type { FeaturedReview, Food, FoodSlide } from "../types";
 import { uniqueImages } from "./review-images";
 
-export function isFeaturedReview(review: Pick<FeaturedReview, "upvotes" | "downvotes">): boolean {
-  return review.upvotes > 10 || review.downvotes > 10;
+export function isFeaturedReview(review: Pick<FeaturedReview, "images" | "upvotes" | "downvotes">): boolean {
+  return uniqueImages(review.images).length > 0 || review.upvotes > 5 || review.downvotes > 5;
 }
 
 export function foodGallerySlides(food: Food): FoodSlide[] {
@@ -14,7 +14,7 @@ export function foodGallerySlides(food: Food): FoodSlide[] {
   }
   const seen = new Set<string>();
   const featured = [...(food.featuredReviews ?? [])].filter(isFeaturedReview)
-    .sort((a, b) => Math.max(b.upvotes, b.downvotes) - Math.max(a.upvotes, a.downvotes) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    .sort((a, b) => b.upvotes - a.upvotes || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   let featuredCount = 0;
   for (const review of featured) {
     if (featuredCount === 9) break;
