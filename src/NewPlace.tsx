@@ -4,7 +4,8 @@ import "leaflet/dist/leaflet.css";
 import locateIcon from "../Illustration and icons/Locate.svg";
 import type {MapLocation} from "./lib/map-location";
 
-export default function NewPlace({initialName,close,select}:{
+export default function NewPlace({initialName,close,select,draftPlace}:{
+  draftPlace?:{address:string;point:MapLocation|null};
   initialName:string;
   close:()=>void;
   select:(name:string,address:string,point:MapLocation)=>void;
@@ -13,14 +14,14 @@ export default function NewPlace({initialName,close,select}:{
   const surface=useRef<HTMLDivElement>(null);
   const map=useRef<L.Map|null>(null);
   const [name,setName]=useState(initialName);
-  const [address,setAddress]=useState("");
-  const [point,setPoint]=useState<MapLocation|null>(null);
+  const [address,setAddress]=useState(draftPlace?.address ?? "");
+  const [point,setPoint]=useState<MapLocation|null>(draftPlace?.point ?? null);
   const [error,setError]=useState("");
   const [locating,setLocating]=useState(false);
   useEffect(()=>{
     const dialog=box.current!;
     dialog.showModal();
-    const view=L.map(surface.current!,{zoomControl:false,scrollWheelZoom:false}).setView([47.9185,106.9177],14);
+    const view=L.map(surface.current!,{zoomControl:false,scrollWheelZoom:false}).setView(point ? [point.latitude,point.longitude] : [47.9185,106.9177],point ? 17 : 14);
     map.current=view;
     L.tileLayer(import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
       maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -43,9 +44,11 @@ export default function NewPlace({initialName,close,select}:{
       map.current?.setView([coords.latitude,coords.longitude],17);
     },()=>{setLocating(false);setError("Байршлаа тогтоож чадсангүй. Зураг дээр газраа сонгоно уу.")},{timeout:10000});
   }
-  return <dialog ref={box} className="new-place" aria-label="Шинэ газар" onCancel={close} onClick={e=>{if(e.target===box.current)close()}}>
+  return <dialog ref={box} className="new-place" aria-label={draftPlace ? "Газрын мэдээлэл засах" : "Шинэ газар"} onCancel={close} onClick={e=>{if(e.target===box.current)close()}}>
     <form onSubmit={e=>{
       e.preventDefault();
+      // Portal events also bubble to the review form in the React tree.
+      e.stopPropagation();
       if(name.trim().length<2) return setError("Газрын нэрээ оруулна уу.");
       if(!point) return setError("Газрын зураг дээр байршлаа сонгоно уу.");
       if(!address.trim())return setError("Хаягаа оруулна уу.");
@@ -63,7 +66,7 @@ export default function NewPlace({initialName,close,select}:{
       </div>
       <label>Хаягийн тайлбар<input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Хэн ч уншсан ойлгомжтой байдлаар бичээрэй." required maxLength={240}/></label>
       {error && <span className="field-error" role="alert">{error}</span>}
-      <button className="primary-button">Сонгох</button>
+      <button className="primary-button">{draftPlace ? "Хадгалах" : "Сонгох"}</button>
       <button type="button" className="secondary-button" onClick={close}>Болих</button>
     </form>
   </dialog>

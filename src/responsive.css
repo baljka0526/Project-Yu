@@ -192,3 +192,16 @@ body:has(.tc-header .profile-panel){overflow:hidden}
   .tc-match .tc-sample img {height:140px}
   .tc-match .tc-sample h3 {max-width:140px;text-wrap:balance}
 }
+
+.detail-media .original-review { padding: 16px 16px 24px; }
+.detail-media :is(.food-photo-author,.original-review-person) { font-size: 12px; line-height: 1.4; gap: 7px; }
+.detail-media .original-review-person { padding-right: 52px; }
+.detail-media .original-review-byline { column-gap: 7px; }
+.detail-media :is(.food-photo-author,.original-review-person) :is(img,.food-photo-avatar,.review-avatar) {
+  width: 24px; height: 24px; flex-basis: 24px; font-size: 12px; font-weight: 400;
+}
+.detail-media .original-review blockquote { margin-inline: 8px; }
+.restaurant-search:has(.clear-place) { display:grid; grid-template-columns:minmax(0,1fr) 44px; }
+.restaurant-search:has(.clear-place) > :is(label,.field-error) { grid-column:1/-1; }
+.review-page .restaurant-search > input[readonly] { grid-area:2/1/3/3; cursor:pointer; padding-right:48px; text-overflow:ellipsis; }
+.restaurant-search .clear-place { grid-area:2/2; z-index:1; color:var(--muted); font-size:22px; background:transparent; border:0; }

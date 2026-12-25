@@ -10,7 +10,7 @@ import { profiles } from "./data/quiz";
 import { Quiz, QuizBanner, Dock } from "./Quiz";
 import shuffle from "../Illustration and icons/Shuffle.svg";
 import { Loader, PullRefresh } from "./Loader";
-import {parseGoogleMapsLocation,googleMapsSearchUrl} from "./lib/map-location";
+import {parseGoogleMapsLocation,googleMapsSearchUrl,type MapLocation} from "./lib/map-location";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -941,9 +941,10 @@ export default function App() {
           <Field label="Хоолны нэр" required errorId="food_name-error" error={reviewErrors.food_name}><input aria-invalid={Boolean(reviewErrors.food_name)} aria-describedby="food_name-error" minLength={2} maxLength={120} name="food_name" defaultValue={reviewDraft?.foodName ?? activeFood?.name ?? ""} placeholder="Өвчүүтэй цуйван уу?" required /></Field>
           <RestaurantSearch key={activeFood?.id ?? "new"} initialName={reviewDraft?.restaurant ?? activeFood?.restaurant.replace(" · Жишээ мэдээлэл", "") ?? ""}
             initialId={reviewDraft?.restaurantId ?? (activeFood && !activeFood.demo ? activeFood.restaurantId : undefined)} error={reviewErrors.restaurant}
+            draftPlace={manualLocation ? {address:reviewAddress,point:parseGoogleMapsLocation(mapsUrl)} : undefined}
             onNameChange={() => { setMapsUrl(""); setReviewAddress(""); setManualLocation(false); }}
             onSelect={(restaurant) => {
-
+              if (!restaurant.id) setToast(manualLocation ? "Газрын мэдээлэл шинэчлэгдлээ." : "Шинэ газар шүүмжид амжилттай нэмэгдлээ.");
               setReviewAddress(restaurant.address || restaurant.city || "");
               setMapsUrl(restaurant.latitude != null && restaurant.longitude != null ? googleMapsSearchUrl(`${restaurant.latitude},${restaurant.longitude}`) : "");
               setManualLocation(!restaurant.id);
@@ -1067,7 +1068,8 @@ function validateReviewFields(values: FormData, files: File[]): Record<string, s
   return errors;
 }
 
-function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChange }: {
+function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChange, draftPlace }: {
+  draftPlace?: {address:string; point:MapLocation|null};
   initialName: string; initialId?: string; error?: string; onSelect: (restaurant: RestaurantSuggestion) => void; onNameChange: () => void;
 }) {
   const [value, setValue] = useState(initialName);
@@ -1098,7 +1100,7 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
   const choose = (restaurant: RestaurantSuggestion) => {
     setValue(restaurant.name); setSelectedId(restaurant.id); setOpen(false); onSelect(restaurant);
   };
-  const expanded = open && Boolean(value.trim()) && !selectedId;
+  const expanded = open && Boolean(value.trim()) && !selectedId && !draftPlace;
   return <div className="field-block restaurant-search" onBlur={event=>{
     if(!event.currentTarget.contains(event.relatedTarget))setOpen(false);
   }}>
@@ -1106,9 +1108,15 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
     <input id="restaurant-name" name="restaurant" role="combobox" aria-autocomplete="list" aria-expanded={expanded}
       aria-controls="restaurant-options" aria-activedescendant={highlighted >= 0 ? `restaurant-option-${highlighted}` : undefined}
       aria-invalid={Boolean(error)} aria-describedby="restaurant-error" autoComplete="off" required minLength={2} maxLength={120}
-      value={value} placeholder="Ямар нэртэй газар байсан бэ?" onFocus={() => setOpen(true)}
+      value={value} placeholder="Ямар нэртэй газар байсан бэ?" onFocus={() => setOpen(!draftPlace)}
+      readOnly={!!draftPlace} aria-haspopup={draftPlace ? "dialog" : "listbox"}
+      onClick={()=>{if(draftPlace)setAdding(true)}}
       onChange={event => { setValue(event.target.value); setSelectedId(""); setOpen(true); setHighlighted(-1); onNameChange(); }}
       onKeyDown={event => {
+        if (draftPlace) {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setAdding(true); }
+          return;
+        }
         if (event.key === "Escape") { setOpen(false); return; }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault(); setOpen(true);
@@ -1116,6 +1124,9 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
         }
         if (event.key === "Enter" && expanded && highlighted >= 0 && matches[highlighted]) { event.preventDefault(); choose(matches[highlighted]); }
       }} />
+    {draftPlace && <button className="clear-place" type="button" aria-label="Газрын сонголтыг арилгах" onClick={()=>{
+      setValue(""); setOpen(false); onNameChange();
+    }}>×</button>}
     <input type="hidden" name="restaurant_id" value={selectedId} />
     {expanded && <div className="restaurant-suggestions">
       <p role="status">{loading?"Хайж байна…":failed?"Хайлт амжилтгүй. Дахин оролдоно уу.":matches.length?matches.length+" газар олдлоо":"Ийм газар олдсонгүй"}</p>
@@ -1129,7 +1140,7 @@ function RestaurantSearch({ initialName, initialId, error, onSelect, onNameChang
         Шинээр нэмэх<span>Ийм газар байхгүй байвал шинээр нэмэх боломжтой</span>
       </button>
     </div>}
-    {adding && createPortal(<Suspense fallback={<Loader/>}><NewPlace initialName={value} close={()=>setAdding(false)} select={(name,address,point)=>{
+    {adding && createPortal(<Suspense fallback={<Loader/>}><NewPlace initialName={value} draftPlace={draftPlace} close={()=>setAdding(false)} select={(name,address,point)=>{
       choose({id:"",name,address,city:"",...point});setAdding(false);
     }}/></Suspense>,document.body)}
     {error && <span className="field-error" id="restaurant-error" role="alert">{error}</span>}
@@ -1353,33 +1364,91 @@ function FittedFoodQuote({ body }: { body: string }) {
 
 function FoodGallery({ slides, name, detail = false, onOpen, saved, saving, onToggleSave }: { slides: FoodSlide[]; name: string; detail?: boolean; onOpen?: () => void; saved?: boolean; saving?: boolean; onToggleSave?: () => void }) {
   const [selectedKey, setSelectedKey] = useState(slides[0]?.key);
-  const touchX = useRef<number | null>(null);
+  const drag = useRef<{id:number; x:number; y:number} | null>(null);
+  const dragged = useRef(false);
   const current = Math.max(0, slides.findIndex(slide => slide.key === selectedKey));
-  const change = (step: number) => setSelectedKey(slides[(current + step + slides.length) % slides.length].key);
-  const slide = slides[current];
-  if (!slide) return null;
-  const imageAuthor = slide.author ?? slide.fallbackAuthor;
-  const content = <><img src={slide.image} alt={`${name} · ${current + 1}/${slides.length}`} loading={detail ? "eager" : "lazy"} />
-    {detail ? <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div> : <span className="image-overlay" />}
-    {slide.image && imageAuthor && <div className="food-photo-author">
-      {imageAuthor.avatarUrl ? <img src={imageAuthor.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="food-photo-avatar">{imageAuthor.displayName.slice(0, 1)}</span>}
-      <strong>{imageAuthor.displayName}</strong><span aria-hidden="true">·</span><time dateTime={imageAuthor.createdAt}>{relativeDate(imageAuthor.createdAt)}</time>
-    </div>}
-    {slide.body && (detail ? <span className="photo-caption">“{slide.body}”</span> : <FittedFoodQuote body={slide.body} />)}</>;
+  const [offset,setOffset] = useState(0);
+  const [move,setMove] = useState<{key:string; direction:number} | null>(null);
+  useEffect(() => {
+    if (!move) return;
+    const timer = window.setTimeout(() => {
+      setSelectedKey(move.key);
+      setMove(null);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [move]);
+  if (!slides.length) return null;
+  const change = (step:number) => {
+    if (move || !step) return;
+    const key = slides[(current + step + slides.length) % slides.length].key;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setSelectedKey(key);
+    else setMove({key,direction:Math.sign(step)});
+  };
+  function renderSlide(index:number) {
+    const slide = slides[index];
+    const imageAuthor = slide.author ?? slide.fallbackAuthor;
+    const content = <><img src={slide.image} alt={`${name} · ${index + 1}/${slides.length}`} loading={detail ? "eager" : "lazy"} />
+      {detail ? <div className="photo-blur" aria-hidden="true"><span /><span /><span /><span /></div> : <span className="image-overlay" />}
+      {slide.image && imageAuthor && <div className="food-photo-author">
+        {imageAuthor.avatarUrl ? <img src={imageAuthor.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="food-photo-avatar">{imageAuthor.displayName.slice(0, 1)}</span>}
+        <strong>{imageAuthor.displayName}</strong><span aria-hidden="true">·</span><time dateTime={imageAuthor.createdAt}>{relativeDate(imageAuthor.createdAt)}</time>
+      </div>}
+      {slide.body && (detail ? <span className="photo-caption">“{slide.body}”</span> : <FittedFoodQuote body={slide.body} />)}</>;
+    return slide.image ? (onOpen ? <button className="food-image" type="button" onClick={onOpen} aria-label={`${name} дэлгэрэнгүй`}>{content}</button> : <div className="detail-photo">{content}</div>)
+        : slide.author && <OriginalReview review={slide.author} label={slide.original ? "Анхны шүүмж" : "Өндөр саналтай сэтгэгдэл"} />;
+  }
   return <div className="food-gallery" role="group" aria-label={`${name} · ${slides.length} слайд`}>
-    <div className="gallery-stage" onTouchStart={event => { touchX.current = event.touches[0].clientX; }} onTouchEnd={event => {
-      if (touchX.current !== null && slides.length > 1) {
-        const delta = event.changedTouches[0].clientX - touchX.current;
-        if (Math.abs(delta) > 40) change(delta < 0 ? 1 : -1);
-      }
-      touchX.current = null;
-    }}>
-      {slide.image ? (onOpen ? <button className="food-image" type="button" onClick={onOpen} aria-label={`${name} дэлгэрэнгүй`}>{content}</button> : <div className="detail-photo">{content}</div>)
-        : slide.author && <OriginalReview review={slide.author} label={slide.original ? "Анхны шүүмж" : "Өндөр саналтай сэтгэгдэл"} />}
+    <div className="gallery-stage" data-draggable={slides.length > 1 || undefined}
+      onDragStart={event => { if (slides.length > 1) event.preventDefault(); }}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        dragged.current = false;
+        const target = event.target as HTMLElement;
+        if (move || slides.length < 2 || target.closest(".gallery-prev,.gallery-next,.save-food-button")) return;
+        drag.current = {id:event.pointerId, x:event.clientX, y:event.clientY};
+        target.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={event => {
+        const start = drag.current;
+        if (!start || start.id !== event.pointerId) return;
+        const width = event.currentTarget.clientWidth;
+        setOffset(Math.max(-width,Math.min(width,event.clientX-start.x)));
+      }}
+      onPointerCancel={() => { drag.current = null; setOffset(0); }}
+      onPointerUp={event => {
+        const start = drag.current;
+        if (!start || start.id !== event.pointerId) return;
+        drag.current = null;
+        setOffset(0);
+        const dx = event.clientX - start.x;
+        if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(event.clientY - start.y)) {
+          dragged.current = true;
+          change(dx < 0 ? 1 : -1);
+        }
+      }}
+      onClickCapture={event => {
+        if (dragged.current && event.detail > 0) {
+          event.stopPropagation();
+          dragged.current = false;
+        }
+      }}>
+      <div className="gallery-track" style={{
+        transform: move ? 'translateX('+(-move.direction*100)+'%)' : 'translateX('+offset+'px)',
+        transition: move ? 'transform 280ms ease-out' : 'none'
+      }}>
+        {(slides.length > 1 ? [-1,0,1] : [0]).map(position => {
+          const index = move?.direction === position ? slides.findIndex(s=>s.key===move.key) : -1;
+          const i = index >= 0 ? index : (current+position+slides.length)%slides.length;
+          return <div key={position} className="gallery-slide" inert={position!==0}
+            style={position ? {position:"absolute",top:0,left:position*100+"%"} : undefined}>
+            {renderSlide(i)}
+          </div>;
+        })}
+      </div>
       {onToggleSave && <button className="save-food-button" type="button" aria-label={saved ? `${name} хадгалснаас хасах` : `${name} хадгалах`} aria-pressed={Boolean(saved)} disabled={saving} onClick={onToggleSave}><HeartIcon /></button>}
-      {slides.length > 1 && slide.image && <><button type="button" className="gallery-prev" aria-label="Өмнөх слайд" onClick={() => change(-1)}>‹</button><button type="button" className="gallery-next" aria-label="Дараах слайд" onClick={() => change(1)}>›</button></>}
+      {slides.length > 1 && <><button type="button" className="gallery-prev" aria-label="Өмнөх слайд" onClick={() => change(-1)}>‹</button><button type="button" className="gallery-next" aria-label="Дараах слайд" onClick={() => change(1)}>›</button></>}
     </div>
-    {slides.length > 1 && <div className="gallery-dots" aria-label="Слайд сонгох">{slides.map((item, i) => <button key={item.key} type="button" aria-label={`${i + 1}-р слайд`} aria-pressed={i === current} onClick={() => setSelectedKey(item.key)}><span /></button>)}</div>}
+    {slides.length > 1 && <div className="gallery-dots" aria-label="Слайд сонгох">{slides.map((item, i) => <button key={item.key} type="button" aria-label={`${i + 1}-р слайд`} aria-pressed={i === current} onClick={() => change(i-current)}><span /></button>)}</div>}
   </div>;
 }
 
