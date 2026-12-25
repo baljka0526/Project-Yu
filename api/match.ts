@@ -22,16 +22,13 @@ export default async function match(req: Request,res: Response) {
   try {
     const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
     const bearer=req.headers.authorization;
-    let userId=null;
-    if (bearer) {
-      const {data:{user},error}=await db.auth.getUser(bearer.replace(/^Bearer /,""));
-      if (error || !user?.email_confirmed_at) return fail(401,"login");
-      userId=user.id;
-    }
-    if (!userId && (action!=="compare" || !answers)) return fail(401,"login");
+    if (!bearer?.startsWith("Bearer ")) return fail(401,"login");
+    const {data:{user},error:authError}=await db.auth.getUser(bearer.slice(7));
+    if (authError || !user?.email_confirmed_at || !user.email) return fail(401,"login");
+    const userId=user.id;
     // Signed-in friends have one delivery per invitation, even across devices.
     const event=action==="compare" ? createHash("sha256")
-      .update(JSON.stringify([token,userId??attempt])).digest("hex") : "";
+      .update(JSON.stringify([token,userId])).digest("hex") : "";
     const eventId=event.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/,"$1-$2-$3-$4-$5");
     const {data,error}=await db.rpc("quiz_match",{
       p_key:MATCH_SECRET,p_action:action,p_user:userId,p_answers:answers??null,
@@ -44,17 +41,29 @@ export default async function match(req: Request,res: Response) {
     const owner=quizResult(data.owner), guest=quizResult(data.guest);
     const percent=compatibility(data.owner,data.guest);
     if (!data.recipient) return fail(410,"expired");
-    const [local,domain]=data.recipient.split("@");
-    const ownerEmail=domain ? local.slice(0,local.length>3?2:1)+"***@"+domain : "Таны найз";
-    const result={owner,guest,percent,ownerEmail};
-    const sent=await new Resend(RESEND_API_KEY).emails.send({
-      from:"TasteChek <match@mail.tastechek.com>",to:data.recipient,
-      template:{id:"ca62105b-36c1-4177-bfc9-62a6639f81b1",variables:{
-        PERCENT:String(percent),LABEL:matchLabel(percent),OWNER:profiles[owner].name,FRIEND:profiles[guest].name
-      }}
-    },{idempotencyKey:"match/"+event}).catch(()=>null);
-    if (!sent || sent.error || !sent.data) return res.status(200).json({...result,emailed:false});
-    console.info("Match email",sent.data.id);
-    return res.status(200).json({...result,emailed:true});
+    const ownerEmail=maskedEmail(data.recipient), guestEmail=maskedEmail(user.email);
+    const resend=new Resend(RESEND_API_KEY);
+    async function send(to:string,role:"owner"|"guest") {
+      const mine=role==="owner";
+      const sent=await resend.emails.send({
+        from:"TasteChek <match@mail.tastechek.com>",to,
+        template:{id:"bd273849-d440-4489-84d9-18edb105f14e",variables:{
+          PERCENT:String(percent),LABEL:matchLabel(percent),
+          MY_TYPE:profiles[mine?owner:guest].name,FRIEND_TYPE:profiles[mine?guest:owner].name,
+          MY_EMAIL:mine?ownerEmail:guestEmail,FRIEND_EMAIL:mine?guestEmail:ownerEmail,
+          REASON:mine
+            ? "Таны хуваалцсан холбоосоор найз тань сонжоог бөглөсөн тул энэ имэйлийг илгээлээ."
+            : "Та найзынхаа урилгаар нийцлээ шалгасан тул энэ имэйлийг илгээлээ."
+        }}
+      },{idempotencyKey:"match/"+event+"/"+role}).catch(()=>null);
+      return !!sent?.data && !sent.error;
+    }
+    const [ownerEmailed,guestEmailed]=await Promise.all([send(data.recipient,"owner"),send(user.email,"guest")]);
+    return res.status(200).json({owner,guest,percent,ownerEmail,ownerEmailed,guestEmailed});
   } catch { return fail(503,"unavailable"); }
+}
+
+function maskedEmail(email:string) {
+  const [local,domain]=email.split("@");
+  return local.slice(0,Math.min(3,local.length-1))+"***@"+domain;
 }

@@ -1,7 +1,7 @@
 import { supabase } from "./supabase";
 
 export const inviteToken = () => new URLSearchParams(location.hash.slice(1)).get("match");
-export type Comparison = {owner:number;guest:number;percent:number;ownerEmail:string;emailed:boolean};
+export type Comparison = {owner:number;guest:number;percent:number;ownerEmail:string;ownerEmailed:boolean;guestEmailed:boolean};
 
 export async function matchRequest(action:"invite"|"save"|"compare", answers?:number[][], token?:string) {
   const session=(await supabase?.auth.getSession())?.data.session;

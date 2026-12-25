@@ -44,7 +44,7 @@ function MatchGraphic({me=4,friend=5,percent=67,labels}:{labels?:string[];me?:nu
 const about="Иддэг хоол таарахгүй бол ер нь л бүх зүйл таарахгүй шүү дээ. Найзууддаа, анх болзох гэж байгаа хүндээ, ажлын хамтрагч нартайгаа хэрхэн нийцэж байгаагаа тодорхойлоорой.";
 function Introduction({start,invited}:{start:()=>void;invited:boolean}){
   return <main className="tc-quiz tc-intro">
-    {invited && <p className="tc-note">Сонжоог дуусгахад нийцэл шууд харагдаж, та хоёрын төрөл болон нийцлийн хувь урьсан найзад тань имэйлээр очно.</p>}
+    {invited && <p className="tc-note">Нийцлээ харахын тулд сонжооны төгсгөлд нэвтэрнэ. Дүнг та хоёрт тус тусад нь имэйлээр илгээнэ.</p>}
     <QuizBanner open={start}/>
     <section><h2>Foodie Төрлүүд</h2><p>Өөрийгөө сонжчихоод найзууддаа хуваалцаад өөрийн нийцлийг тодорхойлоорой.</p>
     <div className="tc-types">{profiles.map((p,id)=><Person id={id} key={p.name}/>)}</div></section>
@@ -176,21 +176,26 @@ function Result({id,email,signedIn,onLogin,notify,answers,start,token}: QuizProp
         <strong className="tc-match-label">{matchLabel(comparison.percent)}</strong>
         <MatchGraphic me={comparison.guest} friend={comparison.owner} percent={comparison.percent}
           labels={[email || "Та",comparison.ownerEmail]}/>
-        <p className="tc-note">{comparison.emailed?"Таны найзад мөн хариуг нь имэйлээр илгээлээ.":"Нийцлийн дүнг найзын тань имэйл рүү илгээж чадсангүй."}</p>
-        {!comparison.emailed && <button disabled={busy} onClick={()=>void connect(true)}>Имэйл дахин илгээх</button>}
+        <p className="tc-note">{
+          comparison.ownerEmailed && comparison.guestEmailed ? "Нийцлийн дүнг та хоёрт имэйлээр илгээлээ."
+          : comparison.ownerEmailed ? "Найзад тань илгээлээ. Танд имэйл илгээж чадсангүй."
+          : comparison.guestEmailed ? "Танд илгээлээ. Найзад тань имэйл илгээж чадсангүй."
+          : "Нийцлийн дүнг имэйлээр илгээж чадсангүй."
+        }</p>
+        {(!comparison.ownerEmailed || !comparison.guestEmailed) && <button disabled={busy} onClick={()=>void connect(true)}>Имэйл дахин илгээх</button>}
       </section>
       <button className="tc-action" disabled={busy} onClick={()=>void connect(false)}>Бусад найздаа илгээх</button>
     </> : token ? <section className="tc-match" aria-live="polite">
       {busy || (automatic && !message) ? <p role="status">Нийцлийг тооцоолж байна…</p> :
         message ? <button className="tc-action" onClick={()=>void connect(true)}>Дахин оролдох</button> : <>
           <h2>Найз тань таныг урьж байна</h2>
-          <p>Урилгыг хүлээн авбал хадгалсан хариултаар нийцлийг тооцож, дүнг найзад тань имэйлээр илгээнэ.</p>
+          <p>Урилгыг хүлээн авбал хадгалсан хариултаар нийцлийг тооцож, дүнг та хоёрт имэйлээр илгээнэ.</p>
           <button className="tc-action" onClick={()=>void connect(true)}>Урилга хүлээн авах</button>
         </>}
     </section> : <>
       <div className="tc-next">Дараагийн алхам</div>
       <h2>Найздаа илгээгээд нийцлээ шалгаарай</h2>
-      <p>Холбоос 24 цаг хүчинтэй. Хэд хэдэн найздаа илгээж болно. Найз бүрийн нийцлийн дүн таны имэйлд ирнэ. Таны имэйл хаягийн зарим хэсэг найзад тань харагдана.</p>
+      <p>Холбоос 24 цаг хүчинтэй. Хэд хэдэн найздаа илгээж болно. Нийцлийн дүн танд болон тухайн найзад тань имэйлээр очно. Таны имэйл хаягийн зарим хэсэг найзад тань харагдана.</p>
       <MatchGraphic/><p className="tc-note">67% нь нийцлийн жишээ юм.</p>
       <button className="tc-action" disabled={busy} onClick={()=>void connect(false)}>{busy?"Түр хүлээнэ үү…":"Найздаа илгээх"}</button>
     </>}
@@ -227,9 +232,23 @@ function readDraft(): {step:number; answers:number[][]} {
   return {step:-1,answers:questions.map(()=>[])};
 }
 
+const pendingKey = "tastechek:match-login";
+
+function initialQuiz() {
+  const token=inviteToken();
+  try {
+    const pending=JSON.parse(sessionStorage.getItem(pendingKey)??"null");
+    if (pending && pending.expires>Date.now() && typeof pending.token==="string" &&
+        (!token || token===pending.token) && validAnswers(pending.answers)) {
+      return {token:pending.token as string,step:questions.length,answers:pending.answers as number[][]};
+    }
+  } catch { /* Ignore incomplete sign-ins. */ }
+  return {token,...readDraft()};
+}
+
 export function Quiz(props:QuizProps) {
-  const [token]=useState(inviteToken);
-  const [initial] = useState(readDraft);
+  const [initial] = useState(initialQuiz);
+  const token=initial.token;
   const [fillMissing,setFillMissing]=useState(initial.step>=0 && sessionStorage.getItem("tc:missing")==="1");
   const [step,setStep] = useState(initial.step);
   const [answers,setAnswers] = useState(initial.answers);
@@ -239,24 +258,25 @@ export function Quiz(props:QuizProps) {
   const selected = answers[step];
   useEffect(()=>{
     try {
+      if (props.signedIn || step!==questions.length) sessionStorage.removeItem(pendingKey);
       if (step < 0 || result!==null || (props.storedType>=0 && !fillMissing)) {
         sessionStorage.removeItem(draftKey);
         sessionStorage.removeItem("tc:missing");
       }
       else sessionStorage.setItem(draftKey, JSON.stringify({step:Math.min(step,questions.length-1),answers}));
     } catch { /* Allow completing the quiz without storage. */ }
-  },[step,answers,result,props.storedType,fillMissing]);
+  },[step,answers,result,props.storedType,props.signedIn,fillMissing]);
 
   useEffect(()=>{
     const saved = sessionStorage.getItem(resumeKey);
-    if (step===-1 && props.signedIn && saved!==null) {
+    if (!token && step===-1 && props.signedIn && saved!==null) {
       sessionStorage.removeItem(resumeKey);
       try {
         const restored=JSON.parse(saved);
         if (validAnswers(restored)) {setAnswers(restored);setResult(quizResult(restored));}
       } catch { /* Ignore obsolete drafts. */ }
     }
-  },[props.signedIn,props.storedType,step]);
+  },[props.signedIn,props.storedType,step,token]);
   const savedForAccount = useRef(false);
   useEffect(()=>{
     if (result===null || !props.signedIn || savedForAccount.current || !validAnswers(answers)) return;
@@ -273,10 +293,10 @@ export function Quiz(props:QuizProps) {
     return ()=>clearTimeout(timer);
   },[advancing]);
   useEffect(()=>{
-    if (step!==questions.length) return;
+    if (step!==questions.length || (token && !props.signedIn)) return;
     const timer=setTimeout(()=>setResult(quizResult(answers)),1500);
     return ()=>clearTimeout(timer);
-  },[step,answers]);
+  },[step,answers,token,props.signedIn]);
 
   function choose(i:number) {
     if (advancing) return;
@@ -290,6 +310,22 @@ export function Quiz(props:QuizProps) {
     setAnswers(values=>values.map((row,index)=>index===step?next:row));
   }
 
+  if (token && !props.signedIn && step===questions.length) return <main className="tc-quiz tc-finish">
+    <section className="tc-match">
+      <img src={login} width="120" alt=""/>
+      <h2>Нийцлээ харахын тулд нэвтэрнэ үү</h2>
+      <p>Нэвтрэхэд дүнг та хоёрт тус тусад нь имэйлээр илгээнэ. Имэйл хаягуудыг хэсэгчлэн далдалж харуулна.</p>
+      <button className="tc-action" onClick={()=>{
+        try {
+          sessionStorage.setItem(pendingKey,JSON.stringify({token,answers,expires:Date.now()+30*60*1000}));
+          sessionStorage.removeItem(draftKey);
+          sessionStorage.removeItem(resumeKey);
+        } catch { props.notify("Хариултыг түр хадгалж чадсангүй. Хөтчийн хадгалах тохиргоог шалгаарай."); return; }
+        props.onLogin();
+      }}>Нэвтрэх</button>
+      <button className="tc-back" onClick={()=>setStep(step-1)}><img src={back} alt=""/>Буцах</button>
+    </section>
+  </main>;
   if ((props.storedType>=0 && !fillMissing) || result!==null) return <>
     <Result {...props} token={token} answers={answers} start={()=>{
       props.notify("Нийцэл тооцоход өмнөх хариултууд дутуу байна. 13 асуултад нэг удаа хариулаарай.");
