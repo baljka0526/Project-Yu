@@ -255,8 +255,28 @@ export async function addReviewReply(reviewId: string, userId: string, body: str
 
 export type RestaurantSuggestion = { id: string; name: string; address: string; city: string; latitude?: number | null; longitude?: number | null };
 const literalLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+export async function restaurantMenu(restaurantId: string): Promise<Food[]> {
+  if (demoEnabled) return demoFoods.filter(food => food.restaurantId === restaurantId);
+  if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await supabase.from("foods").select("id")
+      .eq("restaurant_id", restaurantId).eq("active", true)
+      .order("created_at", { ascending: false }).order("id").range(offset, offset + 99);
+    if (error) throw error;
+    ids.push(...data.map(row => row.id));
+    if (data.length < 100) break;
+  }
+  return loadFoodCards(ids);
+}
+
 export async function searchRestaurants(prefix: string): Promise<RestaurantSuggestion[]> {
   if (!prefix.trim()) return [];
+  if (demoEnabled) {
+    const places = demoFoods.filter(food => food.restaurant.toLowerCase().startsWith(prefix.trim().toLowerCase()))
+      .map(({ restaurantId:id, restaurant:name, address, city }) => ({ id, name, address, city }));
+    return [...new Map(places.map(place => [place.id, place])).values()];
+  }
   if (!supabase) throw new Error("Холболт тохируулагдаагүй байна.");
   const { data, error } = await supabase.from("restaurants").select("id,name,address,city,latitude,longitude")
     .ilike("name", `${literalLike(prefix.trim())}%`).order("name").limit(8);

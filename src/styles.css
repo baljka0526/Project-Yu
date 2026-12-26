@@ -191,12 +191,6 @@ a { color: inherit; }
 .field-block input[readonly] { color: #61717c; }
 .field-block textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
 .field-block > span { font-weight: 600; }
-.review-labels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.review-label { position: relative; }
-.review-label input { position: absolute; opacity: 0; inset: 0; }
-.review-label span { display: inline-flex; min-height: 40px; align-items: center; padding: 0 12px; border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 500; }
-.review-label input:checked + span { border-color: var(--coral); background: #fff3ef; color: #a14a31; }
-.review-label input:focus-visible + span { outline: 3px solid #ff9a76; outline-offset: 2px; }
 .new-tag-inline { justify-self: start; border: 0; padding: 5px 0; background: transparent; color: var(--coral-dark); font-size: 11px; font-weight: 600; }
 .photo-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .photo-upload span { min-height: 44px; width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 0 13px; background: #fff0eb; color: var(--coral-dark); font-size: 12px; }
@@ -787,7 +781,7 @@ a { color: inherit; }
 .gallery-next { right: 8px; }
 .gallery-prev:hover, .gallery-next:hover { background: #1b2732; }
 .gallery-dots { display: flex; flex-wrap: wrap; justify-content: center; padding: 2px 8px; }
-.gallery-dots button { display: grid; place-items: center; width: 18px; height: 28px; border: 0; padding: 0; background: transparent; }
+.gallery-dots button { display: grid; place-items: center; width: 13px; height: 28px; border: 0; padding: 0; background: transparent; }
 .gallery-dots span { width: 6px; height: 6px; border-radius: 50%; background: #a4afb8; }
 .gallery-dots [aria-pressed="true"] span { background: var(--coral); }
 .review-image-previews { display: flex; flex-wrap: wrap; gap: 12px; }

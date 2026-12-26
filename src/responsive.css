@@ -25,13 +25,13 @@ body:has(.tc-header .profile-panel){overflow:hidden}
   .tc-shuffle{width:auto;padding:0 14px;gap:8px;margin-left:auto;order:2;font-weight:500}
   .tc-shuffle span{display:inline}
   .tc-bar :is(.profile-menu,.login-cta){order:3}
-  .app-shell:is([data-page=quiz],[data-page=home]) .tc-header .profile-menu:not(:has(.profile-panel)){display:none}
-  .app-shell:is([data-page=quiz],[data-page=home]) .tc-header{transform:none}
+  .app-shell:is([data-page=quiz],:is([data-page=home],[data-page=results])) .tc-header .profile-menu:not(:has(.profile-panel)){display:none}
+  .app-shell:is([data-page=quiz],:is([data-page=home],[data-page=results])) .tc-header{transform:none}
   .tc-rail{display:block;position:fixed;top:98px;bottom:0;left:0;width:262px;padding:32px;overflow:auto}
   .app-shell:has(.tc-question,.tc-loading) .tc-rail,.tc-dock{display:none}
   .app-shell:has(.tc-dock){padding-bottom:0}
-  .tc-home,.tc-intro,.tc-finish,[data-page=home] .legal-footer{margin:0 0 0 262px;padding:32px;width:calc(100% - 262px);max-width:none}
-  [data-page=home][data-member=false] .tc-home{padding-left:56px}
+  .tc-home,.tc-intro,.tc-finish,:is([data-page=home],[data-page=results]) .legal-footer{margin:0 0 0 262px;padding:32px;width:calc(100% - 262px);max-width:none}
+  :is([data-page=home],[data-page=results])[data-member=false] .tc-home{padding-left:56px}
   .tc-home .tc-banner{padding:24px 42% 24px 24px;min-height:219px;justify-content:center}
   .tc-home .tc-banner img{width:min(37%,351px);right:8%;bottom:-22px}
   .tc-home .tc-banner strong,.tc-intro .tc-banner strong{font-size:32px;line-height:1.1}
@@ -119,9 +119,10 @@ body:has(.tc-header .profile-panel){overflow:hidden}
 .tag-modal-form .emoji-picker p{font-size:14px;color:var(--muted);margin:2px 0 12px}
 .tag-modal-form .emoji-picker button{border-radius:4px}
 .detail-page .detail-topline{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.card-topline .food-title-link span{display:block;color:#494b4d;font-size:16px;font-weight:300}
 .detail-topline h1 span,.detail-price span{display:block;color:#494b4d;font-size:20px;font-weight:500}
-.detail-topline .detail-price{flex:0 1 auto;min-width:0;text-align:right;font-size:20px;font-weight:500}
-.detail-topline .detail-price span{font-size:16px;color:var(--muted);font-weight:400}
+:is(.detail-topline,.card-topline) .detail-price{flex:0 1 auto;min-width:0;text-align:right;font-size:20px;font-weight:500}
+:is(.detail-topline,.card-topline) .detail-price span{font-size:16px;color:var(--muted);font-weight:400}
 .detail-page .detail-reactions{margin:16px 0;padding-bottom:0}
 .detail-page .detail-reactions button{min-height:36px}
 .detail-page .detail-ratings{padding-top:0}
@@ -166,8 +167,10 @@ body:has(.tc-header .profile-panel){overflow:hidden}
   .page-wrap.detail-page{padding-top:0}
   .tc-header .profile-trigger{border-radius:4px}
 }
-.modal-sheet:has(.tag-modal-form){max-width:361px;padding:16px}
-.modal-sheet:has(.tag-modal-form) :is(.modal-title-row,.modal-handle){display:none}
+.modal-sheet.tag-dialog{width:min(361px,100% - 32px);max-width:none;padding:16px;border:0;color:var(--ink)}
+.tag-dialog::backdrop{background:rgba(15,27,37,.2)}
+.tag-dialog>.icon-button{position:absolute;top:3px;right:5px;width:40px;height:40px;color:var(--ink);background:transparent;font-size:24px}
+.tag-modal-form>.field-error{margin-top:-12px}
 .tag-modal-form{gap:16px}
 .tag-modal-form :is(.tag-name-field label,.emoji-picker>span){font-size:16px;font-weight:500}
 .tag-modal-form :is(.tag-name-field,.emoji-picker){margin-right:16px}
@@ -205,3 +208,9 @@ body:has(.tc-header .profile-panel){overflow:hidden}
 .restaurant-search:has(.clear-place) > :is(label,.field-error) { grid-column:1/-1; }
 .review-page .restaurant-search > input[readonly] { grid-area:2/1/3/3; cursor:pointer; padding-right:48px; text-overflow:ellipsis; }
 .restaurant-search .clear-place { grid-area:2/2; z-index:1; color:var(--muted); font-size:22px; background:transparent; border:0; }
+
+.card-topline{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-topline .food-card-title,.card-topline .food-title-link{min-width:0;overflow-wrap:anywhere}
+.card-topline .detail-price{font-size:16px;margin:0;color:#303e48;max-width:48%;overflow-wrap:anywhere}
+.tc-search .discovery-search{width:100%;min-width:0}
+.tc-search .search-box{padding:0;border-radius:inherit}
